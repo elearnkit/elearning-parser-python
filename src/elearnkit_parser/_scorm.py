@@ -69,8 +69,8 @@ def _launch(parent: Element, resources: dict[str, Element]) -> str | None:
     items = parent.findall("item")
     for item in items:
         resource = resources.get(item.get("identifierref", ""))
-        if resource is not None and _is_sco(resource) and resource.get("href"):
-            return resource.get("href")
+        if resource is not None and (url := resource.get("href", "").strip()):
+            return url
     for item in items:
         if url := _launch(item, resources):
             return url
@@ -105,9 +105,12 @@ def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
         key = item.get("identifier", "")
         if (node := item.find("completionThreshold")) is not None:
             weight = number(node.get("progressWeight"))
+            body = text(node)
+            measure = number(node.get("minProgressMeasure", body))
+            simple = bool(body) and not node.attrib
             details.completion_thresholds[key] = CompletionThreshold(
-                completed_by_measure=node.get("completedByMeasure") != "false",
-                min_progress_measure=number(node.get("minProgressMeasure", text(node))) or 0,
+                completed_by_measure=node.get("completedByMeasure", "true" if simple else "false") == "true",
+                min_progress_measure=measure if measure is not None else 1,
                 progress_weight=weight if weight is not None else 1,
             )
         objective = item.find("sequencing/objectives/primaryObjective")
@@ -151,13 +154,19 @@ def _diagnostics(
 
 
 def parse_scorm(files: Mapping[str, str]) -> ParseResult:
-    root = xml(files[_MANIFEST])
+    namespaces: set[str] = set()
+    root = xml(files[_MANIFEST], namespaces)
     if root is None or root.tag != "manifest":
         return ParseFailure("DETECTION")
     version = text(root, "metadata/schemaversion")
     legacy = bool(re.match(r"1\.2\b", version))
-    if not legacy and not re.match(r"(2004|1\.3)\b", version):
+    second_edition = not version and "http://www.adlnet.org/xsd/adlcp_v1p2" in namespaces
+    if not legacy and not second_edition and not re.match(r"(2004|(?:CAM +)?1\.3)\b", version, re.I):
         return ParseFailure("DETECTION")
+    for node in root.iter():
+        for key in ("identifier", "identifierref", "default"):
+            if key in node.attrib:
+                node.attrib[key] = node.attrib[key].strip()
     prefix = "SCORM12" if legacy else "SCORM2004"
     lom = root.find("metadata/lom")
     location = text(root, "metadata/location")
@@ -171,6 +180,8 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     default = container.get("default") if container is not None else None
     selected = next((o for o in orgs if o.get("identifier") == default), None)
     org = selected if selected is not None else orgs[0] if orgs else None
+    if not legacy and default and org is not None and not org.get("identifier"):
+        return ParseFailure("PARSE")
     title = text(org, "title") or _localized(lom, "title")
     if not title:
         return invalid(_MANIFEST, prefix + "_MISSING_TITLE")

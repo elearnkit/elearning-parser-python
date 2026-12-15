@@ -8,17 +8,20 @@ from io import StringIO
 from .models import AiccDetails, AiccPrerequisite, ModuleMetadata, ParseFailure, ParseResult, invalid
 
 
-def _course(source: str) -> dict[str, str]:
+def _course(source: str) -> tuple[dict[str, str], str]:
     course = {}
-    active = False
+    description = []
+    section = ""
     for raw in source.removeprefix("\ufeff").splitlines():
         line = raw.strip()
-        if line.startswith("["):
-            active = line.lower() == "[course]"
-        elif active and "=" in line:
+        if line.startswith("[") and line.endswith("]"):
+            section = line.lower()
+        elif section == "[course_description]":
+            description.append(raw)
+        elif section == "[course]" and "=" in line:
             key, value = line.split("=", 1)
             course[key.strip().lower()] = value.strip()
-    return course
+    return course, "\n".join(description).strip()
 
 
 def _table(source: str) -> list[dict[str, str]]:
@@ -85,7 +88,7 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
         tables = [path[:-4] + suffix for suffix in (".au", ".des", ".cst")]
         if not all(name in names for name in tables):
             continue
-        course = _course(files[manifest])
+        course, fallback = _course(files[manifest])
         if not (title := course.get("course_title")):
             return invalid(manifest, "AICC_MISSING_TITLE")
         try:
@@ -114,7 +117,7 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
                 rules.append(rule)
         return ModuleMetadata(
             module_type="AICC", edition="AICC", manifest_file=manifest,
-            identifier=identifier, title=title, description=desc or None,
+            identifier=identifier, title=title, description=desc or fallback or None,
             launch_url=launch, multiple_launchable_units=len(ids) > 1,
             details=AiccDetails(ids, rules), version=course.get("version") or None,
         )

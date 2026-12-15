@@ -5,9 +5,14 @@ from xml.etree import ElementTree as ET
 
 
 class _Builder(ET.TreeBuilder):
-    def __init__(self) -> None:
+    def __init__(self, root_namespaces: set[str] | None = None) -> None:
         super().__init__()
         self.depth = 0
+        self.root_namespaces = root_namespaces
+
+    def start_ns(self, prefix: str, uri: str) -> None:
+        if not self.depth and self.root_namespaces is not None:
+            self.root_namespaces.add(uri)
 
     def doctype(self, name: str, pubid: str | None, system: str | None) -> None:
         raise ET.ParseError("Document type declarations are unsupported")
@@ -30,9 +35,9 @@ def local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def xml(source: str) -> ET.Element | None:
+def xml(source: str, root_namespaces: set[str] | None = None) -> ET.Element | None:
     try:
-        return ET.fromstring(source, parser=ET.XMLParser(target=_Builder()))
+        return ET.fromstring(source, parser=ET.XMLParser(target=_Builder(root_namespaces)))
     except ET.ParseError:
         return None
 
