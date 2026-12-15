@@ -108,3 +108,56 @@ class InputTest(TestCase):
 
     def test_unrelated_xml_encoding_does_not_block_metadata(self):
         self.assertEqual(parse_bytes(archive(FILES | {"unrelated.xml": b"\xff"})), parse_package(FILES))
+
+
+class FullResponseTest(TestCase):
+    def test_all_adapters_return_the_same_complete_record(self):
+        import json
+        from elearnkit_parser import parse_bytes_json, parse_package_json, parse_path_json, parse_zip_json
+
+        raw = parse_package_json(FILES)
+        result = json.loads(raw)
+        self.assertTrue(result["valid"])
+        self.assertTrue(result["metadata"]["xapiEnabled"])
+        self.assertIn("🌱", raw)
+        self.assertIn("lom", result["metadata"]["manifest"]["metadata"])
+        self.assertEqual([], result["validation"]["allIssues"])
+        wrapped = archive({"course/" + key: data for key, data in FILES.items()})
+        self.assertEqual(raw, parse_bytes_json(wrapped))
+        self.assertEqual(raw, parse_zip_json(BytesIO(archive(FILES))))
+        with TemporaryDirectory() as path:
+            for key, text in FILES.items():
+                file = Path(path, key)
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(text, "utf-8")
+            self.assertEqual(raw, parse_path_json(path))
+
+    def test_organization_version_and_unreferenced_resource(self):
+        import json
+        from elearnkit_parser import parse_package_json
+
+        xml = FILES["imsmanifest.xml"].replace("<schemaversion>1.2</schemaversion>", "").replace(
+            "</organization>",
+            "<metadata><schema>ADL SCORM</schema><schemaversion>1.2</schemaversion></metadata></organization>",
+        ).replace("</resources>", '<resource identifier="asset" scormtype="asset"/></resources>')
+        result = json.loads(parse_package_json({"imsmanifest.xml": xml}))
+        self.assertTrue(result["valid"])
+        validation = result["validation"]
+        self.assertEqual(validation["warnings"], validation["allIssues"])
+        self.assertEqual("ORPHANED_RESOURCE", validation["warnings"][0]["code"])
+        self.assertEqual("resources/resource[@identifier='asset']", validation["warnings"][0]["location"])
+
+    def test_failure_records(self):
+        from elearnkit_parser import parse_bytes_json, parse_package_json
+
+        self.assertEqual('{"error":"PARSE","validation":null}', parse_bytes_json(b"broken"))
+        self.assertEqual('{"error":"DETECTION","validation":null}', parse_package_json({}))
+
+    def test_serialization_preserves_decimal_scale_and_literal_escapes(self):
+        from decimal import Decimal
+        from elearnkit_parser._wire import encode
+
+        self.assertEqual(
+            '{"10":0.6000,"2":"\\u001A","text":"\\\\u001a🧭"}',
+            encode({"2": "\x1a", "10": Decimal("0.6000"), "text": "\\u001a🧭"}),
+        )

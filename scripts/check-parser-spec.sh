@@ -6,5 +6,8 @@ if [[ $# -ne 1 ]]; then
 fi
 spec=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
+if [[ -f "$spec/bindings/generate.py" ]]; then
+  python3 "$spec/bindings/generate.py" python | diff -u src/elearnkit_parser/_bindings.py -
+fi
 export PYTHONPATH="$PWD/src"
 exec python3 "$spec/runner/run.py" -- python3 scripts/adapter.py
