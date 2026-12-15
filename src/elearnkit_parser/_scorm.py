@@ -4,10 +4,11 @@ import math
 import posixpath
 import re
 from collections import Counter
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from collections.abc import Mapping
 from xml.etree.ElementTree import Element
 
-from ._xml import number, text, xml
+from ._xml import external_xml, number, text, xml
 from .models import (
     CompletionThreshold, Diagnostic, ModuleMetadata, ParseFailure, ParseResult,
     Scorm12Details, Scorm2004Details, SequencingLevel, invalid,
@@ -110,20 +111,34 @@ def _details12(org: Element) -> Scorm12Details:
     return details
 
 
+def measure(raw: str) -> Decimal:
+    return Decimal(raw).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def _valid_threshold(node: Element) -> bool:
+    try:
+        weight = Decimal(node.get("progressWeight", "1"))
+        minimum = Decimal(node.get("minProgressMeasure", text(node) or "1"))
+        return 0 <= weight <= 1 and -1 <= minimum <= 1
+    except InvalidOperation:
+        return False
+
+
 def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
     details = Scorm2004Details(level)
     for item in org.iter("item"):
         if not (key := item.get("identifier")):
             continue
-        if (node := item.find("completionThreshold")) is not None:
+        if thresholds := item.findall("completionThreshold"):
+            node = thresholds[-1]
             weight = number(node.get("progressWeight"))
             body = text(node)
-            measure = number(node.get("minProgressMeasure", body))
+            minimum = measure(node.get("minProgressMeasure", body or "1"))
             simple = bool(body) and not {"completedByMeasure", "minProgressMeasure",
                                          "progressWeight"}.intersection(node.attrib)
             details.completion_thresholds[key] = CompletionThreshold(
                 completed_by_measure=_boolean(node, "completedByMeasure", simple),
-                min_progress_measure=measure if measure is not None else 1,
+                min_progress_measure=float(minimum),
                 progress_weight=weight if weight is not None else 1,
             )
         objective = item.find("sequencing/objectives/primaryObjective")
@@ -174,10 +189,20 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     if root is None or root.tag != "manifest":
         return ParseFailure("DETECTION")
     version = text(root, "metadata/schemaversion")
+    if not version:
+        # Organization metadata can identify the edition without supplying course LOM.
+        for metadata in root.findall("organizations/organization/metadata"):
+            if text(metadata, "schema").upper() == "ADL SCORM":
+                candidate = text(metadata, "schemaversion")
+                if re.match(r"(1\.2|2004|(?:CAM +)?1\.3)\b", candidate, re.I):
+                    version = candidate
+                    break
     legacy = bool(re.match(r"1\.2\b", version))
     second_edition = not version and "http://www.adlnet.org/xsd/adlcp_v1p2" in namespaces
     if not legacy and not second_edition and not re.match(r"(2004|(?:CAM +)?1\.3)\b", version, re.I):
         return ParseFailure("DETECTION")
+    if not legacy and not all(_valid_threshold(n) for n in root.iter("completionThreshold")):
+        return ParseFailure("PARSE")
     # Keep the authored course ID in public metadata while normalizing ID lookups.
     manifest_identifier = root.get("identifier", "")
     if not manifest_identifier.strip():
@@ -191,7 +216,7 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     location = posixpath.normpath(text(root, "metadata/location"))
     if (not location.startswith(("/", "../")) and location.lower().endswith(".xml")
             and location in files):
-        lom = xml(files[location])
+        lom = external_xml(files[location])
         if lom is None:
             return ParseFailure("PARSE")
 
@@ -207,6 +232,14 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         return invalid(_MANIFEST, prefix + "_MISSING_TITLE")
 
     resources = root.findall("resources/resource")
+    if any(r.get("scormtype", r.get("scormType")) not in (None, "", "asset", "sco")
+           for r in resources):
+        return ParseFailure("PARSE")
+    if legacy:
+        for item in root.iter("item"):
+            limit = text(item, "maxtimeallowed")
+            if _seconds(limit) >= 2**63 or (":" in limit and any(number(v) is None for v in limit.split(":"))):
+                return ParseFailure("PARSE")
     by_id = {r.attrib["identifier"]: r for r in resources if r.get("identifier")}
     if org is None or not (launch := _launch(org, by_id)):
         return invalid(_MANIFEST, prefix + "_MISSING_LAUNCH_URL")

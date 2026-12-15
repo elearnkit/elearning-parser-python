@@ -106,6 +106,23 @@ Out-of-range mastery scores and unsupported optional control values are omitted
 from format maps. These maps describe supported declarations and do not replace
 validation against the originating standard.
 
+## Complete JSON
+
+```python
+from elearnkit_parser import parse_path_json
+
+record = parse_path_json("course.zip")
+wire = record.encode("utf-8")
+```
+
+Use `parse_package_json`, `parse_bytes_json` or `parse_zip_json` for decoded
+entries, bytes or ZIP streams. These functions return the complete Java-compatible
+record with nested metadata and validation. Fatal outcomes include an error
+category and any available validation. Retain the original string for exact
+comparisons because a JSON round trip can change decimal scale and key order.
+The typed summary still supplies convenience fields such as title and launch URL.
+Directory errors can include the absolute package path in a validation message.
+
 ## Verification
 
 Run these commands from the repository root. The native tests use the standard
