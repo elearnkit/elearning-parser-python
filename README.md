@@ -127,20 +127,20 @@ Directory errors can include the absolute package path in a validation message.
 
 Run these commands from the repository root. The native tests use the standard
 library. The shared runner needs its own dependencies from the
-[pinned parser specification](https://github.com/elearnkit/elearning-parser-spec/tree/06bec6f09071e92c5ee0666af46beee660a51104).
+[pinned parser specification](https://github.com/elearnkit/elearning-parser-spec/tree/7ddb4fb8eab52445d2de7acf3bec778c1bba3068).
 
 ```sh
 PYTHONPATH=src python3 -W error -m unittest discover -s tests
 git clone https://github.com/elearnkit/elearning-parser-spec.git ../elearning-parser-spec
-git -C ../elearning-parser-spec checkout --detach 06bec6f09071e92c5ee0666af46beee660a51104
+git -C ../elearning-parser-spec checkout --detach 7ddb4fb8eab52445d2de7acf3bec778c1bba3068
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r ../elearning-parser-spec/requirements.txt
 ./scripts/check-parser-spec.sh ../elearning-parser-spec
 ```
 
-The shared runner checks 147 packages in both directory and ZIP form against
-draft 0.4.0-draft.1. All expected results belong to the specification repository.
+The shared runner checks 168 packages in both directory and ZIP form against
+draft 0.5.0-draft.1. All expected results belong to the specification repository.
 
 ## License
 
