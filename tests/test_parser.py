@@ -186,7 +186,9 @@ class PackageTest(unittest.TestCase):
         item = '<item identifier=" one  " identifierref=" map "><masteryscore>75</masteryscore></item>'
         resource = RESOURCE.replace('"map"', '"   map  "')
         source = manifest(item, resource).replace('default="main"', 'default=" main"')
+        source = source.replace('identifier="lesson"', 'identifier="  lesson  "')
         result = parse_package({"imsmanifest.xml": source})
+        self.assertEqual(result.identifier, "  lesson  ")
         self.assertEqual(result.details.mastery_scores, {"one": 75})
         self.assertEqual(result.launch_url, "map.html")
         self.assertEqual(result.diagnostics, [])

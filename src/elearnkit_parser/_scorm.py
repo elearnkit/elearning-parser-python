@@ -163,6 +163,8 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     second_edition = not version and "http://www.adlnet.org/xsd/adlcp_v1p2" in namespaces
     if not legacy and not second_edition and not re.match(r"(2004|(?:CAM +)?1\.3)\b", version, re.I):
         return ParseFailure("DETECTION")
+    # Keep the authored course ID in public metadata while normalizing ID lookups.
+    manifest_identifier = root.get("identifier", "")
     for node in root.iter():
         for key in ("identifier", "identifierref", "default"):
             if key in node.attrib:
@@ -198,7 +200,7 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     return ModuleMetadata(
         module_type="SCORM_12" if legacy else "SCORM_2004",
         edition="SCORM_12" if legacy else f"SCORM_2004_{edition}_EDITION",
-        manifest_file=_MANIFEST, identifier=root.get("identifier", ""), title=title,
+        manifest_file=_MANIFEST, identifier=manifest_identifier, title=title,
         description=_localized(lom, "description") or None, launch_url=launch,
         version=root.get("version"), duration_seconds=_seconds(text(lom, "technical/duration/duration")),
         xapi_enabled="xAPI.js" in files or "sendStatement.js" in files,
