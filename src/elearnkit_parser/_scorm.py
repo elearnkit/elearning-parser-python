@@ -1,6 +1,7 @@
 """SCORM metadata and sequencing adapted from eLearnKit TypeScript (see NOTICE)."""
 
 import math
+import posixpath
 import re
 from collections import Counter
 from collections.abc import Mapping
@@ -12,6 +13,9 @@ from .models import (
     Scorm12Details, Scorm2004Details, SequencingLevel, invalid,
 )
 
+_TIMEOUTS = {"exit,message", "exit,no message", "continue,message", "continue,no message"}
+_ROLLUP = {"satisfied", "notSatisfied", "completed", "incomplete"}
+_NAVIGATION = {"continue", "previous", "exit", "exitAll", "abandon", "abandonAll", "suspendAll"}
 _MANIFEST = "imsmanifest.xml"
 _DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?")
 
@@ -23,6 +27,11 @@ def _seconds(value: str) -> float:
     days, hours, minutes, seconds = map(float, match.groups("0"))
     total = days * 86400 + hours * 3600 + minutes * 60 + seconds
     return total if math.isfinite(total) else 0
+
+
+def _boolean(node: Element, name: str, default: bool = False) -> bool:
+    value = node.get(name)
+    return value.strip() in {"true", "1"} if value is not None else default
 
 
 def _sequencing(root: Element, sco_count: int) -> SequencingLevel:
@@ -37,18 +46,18 @@ def _sequencing(root: Element, sco_count: int) -> SequencingLevel:
             elif node.tag == "controlMode":
                 defaults = ("choice", "choiceExit", "useCurrentAttemptObjectiveInfo",
                             "useCurrentAttemptProgressInfo")
-                if a.get("forwardOnly") == "true" or any(a.get(k) == "false" for k in defaults):
+                if _boolean(node, "forwardOnly") or not all(_boolean(node, k, True) for k in defaults):
                     return "FULL"
                 minimal = True
             elif node.tag == "deliveryControls":
-                completion = a.get("completionSetByContent") == "true"
-                objective = a.get("objectiveSetByContent") == "true"
-                if a.get("tracked") == "false" or completion != objective:
+                completion = _boolean(node, "completionSetByContent")
+                objective = _boolean(node, "objectiveSetByContent")
+                if not _boolean(node, "tracked", True) or completion != objective:
                     return "FULL"
                 minimal = True
             elif node.tag == "randomizationControls":
                 timing = (a.get("selectionTiming"), a.get("randomizationTiming"))
-                if ((number(a.get("selectCount")) or 0) > 0 or a.get("reorderChildren") == "true"
+                if ((number(a.get("selectCount")) or 0) > 0 or _boolean(node, "reorderChildren")
                         or any(value and value != "never" for value in timing)):
                     return "FULL"
             else:
@@ -89,12 +98,14 @@ def _localized(lom: Element | None, field: str) -> str:
 def _details12(org: Element) -> Scorm12Details:
     details = Scorm12Details()
     for item in org.iter("item"):
-        key = item.get("identifier", "")
-        if (score := number(text(item, "masteryscore"))) is not None:
+        if not (key := item.get("identifier")):
+            continue
+        if (score := number(text(item, "masteryscore"))) is not None and 0 <= score <= 100:
             details.mastery_scores[key] = score
         if rule := text(item, "prerequisites"):
             details.prerequisites[key] = rule
-        if action := text(item, "timelimitaction") or text(item, "timeLimitAction"):
+        action = text(item, "timelimitaction") or text(item, "timeLimitAction")
+        if action in _TIMEOUTS:
             details.time_limit_actions[key] = action
     return details
 
@@ -102,14 +113,15 @@ def _details12(org: Element) -> Scorm12Details:
 def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
     details = Scorm2004Details(level)
     for item in org.iter("item"):
-        key = item.get("identifier", "")
+        if not (key := item.get("identifier")):
+            continue
         if (node := item.find("completionThreshold")) is not None:
             weight = number(node.get("progressWeight"))
             body = text(node)
             measure = number(node.get("minProgressMeasure", body))
             simple = bool(body) and not node.attrib
             details.completion_thresholds[key] = CompletionThreshold(
-                completed_by_measure=node.get("completedByMeasure", "true" if simple else "false") == "true",
+                completed_by_measure=_boolean(node, "completedByMeasure", simple),
                 min_progress_measure=measure if measure is not None else 1,
                 progress_weight=weight if weight is not None else 1,
             )
@@ -117,10 +129,10 @@ def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
         if objective is not None and (identifier := objective.get("objectiveID")):
             details.primary_objectives[key] = identifier
         actions = item.findall("sequencing/rollupRules/rollupRule/rollupAction")
-        if values := [a for action in actions if (a := action.get("action"))]:
+        if values := [a for action in actions if (a := action.get("action", "")) in _ROLLUP]:
             details.rollup_actions[key] = values
         controls = item.findall("presentation/navigationInterface/hideLMSUI")
-        if hidden := [value for node in controls if (value := text(node))]:
+        if hidden := [value for node in controls if (value := text(node)) in _NAVIGATION]:
             details.hidden_navigation[key] = hidden
     return details
 
@@ -136,19 +148,21 @@ def _diagnostics(
     # Validate references across all organizations, including unselected ones.
     errors = [prefix + "_INVALID_DEFAULT_ORG"] if invalid_default else []
     ids = Counter(x.get("identifier") for x in [root, *orgs, *resources] if x.get("identifier"))
-    errors.extend("DUPLICATE_IDENTIFIER" for count in ids.values() if count > 1)
     referenced = set()
     for org in orgs:
         for item in org.iter("item"):
+            if identifier := item.get("identifier"):
+                ids[identifier] += 1
             if ref := item.get("identifierref"):
                 referenced.add(ref)
                 if ref not in resource_ids:
                     errors.append(prefix + "_MISSING_RESOURCE_REF")
+    errors.extend("DUPLICATE_IDENTIFIER" for count in ids.values() if count > 1)
     warnings = []
     for resource in resources:
         if resource.get("identifier") not in referenced:
             warnings.append(Diagnostic("ORPHANED_RESOURCE", "WARNING", _MANIFEST))
-        if _is_sco(resource) and not resource.get("href"):
+        if _is_sco(resource) and not resource.get("href", "").strip():
             errors.append(prefix + "_MISSING_LAUNCH_URL")
     return [Diagnostic(code, "ERROR", _MANIFEST) for code in sorted(errors)] + warnings
 
@@ -165,14 +179,17 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         return ParseFailure("DETECTION")
     # Keep the authored course ID in public metadata while normalizing ID lookups.
     manifest_identifier = root.get("identifier", "")
+    if not manifest_identifier.strip():
+        return ParseFailure("PARSE")
     for node in root.iter():
         for key in ("identifier", "identifierref", "default"):
             if key in node.attrib:
                 node.attrib[key] = node.attrib[key].strip()
     prefix = "SCORM12" if legacy else "SCORM2004"
     lom = root.find("metadata/lom")
-    location = text(root, "metadata/location")
-    if location and location in files:
+    location = posixpath.normpath(text(root, "metadata/location"))
+    if (not location.startswith(("/", "../")) and location.lower().endswith(".xml")
+            and location in files):
         lom = xml(files[location])
         if lom is None:
             return ParseFailure("PARSE")

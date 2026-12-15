@@ -57,6 +57,9 @@ The storage-independent `parse_package` function uses forward slashes and
 expects the manifest at the package root. Include referenced LOM files and
 the names of any `xAPI.js` or `sendStatement.js` markers. Empty marker values
 are sufficient. Applications can populate the mapping from their own storage.
+External LOM locations must use package-relative paths with an `.xml` suffix.
+Relative dot segments are resolved inside the package. Optional files with
+other extensions are outside the supported metadata set.
 
 ```python
 from elearnkit_parser import ModuleMetadata, Scorm12Details, parse_package
@@ -96,6 +99,12 @@ not certify a course, check that every linked asset exists or play course conten
 Use `result.to_dict()` to project the typed Python result to the shared protocol
 3 response. This converts model fields to camel case, preserves course-defined
 keys and omits empty optional maps.
+
+AICC prerequisite expressions reserve the words `AND`, `OR` and `NOT` in
+any capitalization as operators. Use distinct system IDs for referenced units.
+Out-of-range mastery scores and unsupported optional control values are omitted
+from format maps. These maps describe supported declarations and do not replace
+validation against the originating standard.
 
 ## Verification
 

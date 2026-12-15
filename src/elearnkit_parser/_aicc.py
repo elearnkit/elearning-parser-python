@@ -111,7 +111,9 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
         rules = []
         for row in structure:
             if expression := row.get("prerequisites"):
-                rule = _prerequisite(row.get("member", ""), expression)
+                if row.get("member") not in ids:
+                    return ParseFailure("PARSE")
+                rule = _prerequisite(row["member"], expression)
                 if rule is None:
                     return ParseFailure("PARSE")
                 rules.append(rule)

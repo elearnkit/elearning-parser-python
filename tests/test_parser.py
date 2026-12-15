@@ -230,3 +230,78 @@ class PackageTest(unittest.TestCase):
         result = parse_package({"imsmanifest.xml": other})
         self.assertEqual(result.launch_url, "map.html")
         self.assertEqual(result.errors, ["SCORM2004_INVALID_DEFAULT_ORG"])
+
+    def test_scorm_xml_booleans(self):
+        for flag in ('1', ' true ', 'true'):
+            item = ITEM.replace("/>", f'><completionThreshold completedByMeasure="{flag}"/></item>')
+            result = parse_package({"imsmanifest.xml": manifest(item, RESOURCE, "2004 4th Edition")})
+            self.assertTrue(result.details.completion_thresholds["item_1"].completed_by_measure)
+        for control in ('controlMode choice="0"', 'deliveryControls tracked=" 0 "',
+                        'randomizationControls reorderChildren="1"'):
+            item = ITEM.replace("/>", f'><sequencing><{control}/></sequencing></item>')
+            result = parse_package({"imsmanifest.xml": manifest(item, RESOURCE, "2004")})
+            self.assertEqual(result.details.sequencing_level, "FULL")
+
+    def test_scorm_duplicate_items_and_blank_launch(self):
+        items = ITEM + '<item identifier=" item_1 " identifierref="blank"/>'
+        resources = RESOURCE + '<resource identifier="blank" adl:scormtype="sco" href=" "/>'
+        result = parse_package({"imsmanifest.xml": manifest(items, resources)})
+        self.assertEqual(result.errors, ["DUPLICATE_IDENTIFIER", "SCORM12_MISSING_LAUNCH_URL"])
+        self.assertEqual(result.launch_url, "map.html")
+
+    def test_unsupported_scorm_values_do_not_enter_sparse_maps(self):
+        item = ITEM.replace("/>", """><masteryscore>101</masteryscore>
+            <timelimitaction>end</timelimitaction></item>""")
+        result = parse_package({"imsmanifest.xml": manifest(item, RESOURCE)})
+        self.assertEqual(result.details, Scorm12Details())
+        item = ITEM.replace("/>", """><sequencing><rollupRules><rollupRule>
+            <rollupAction action="end"/></rollupRule></rollupRules></sequencing>
+            <presentation><navigationInterface><hideLMSUI>start</hideLMSUI></navigationInterface>
+            </presentation></item>""")
+        result = parse_package({"imsmanifest.xml": manifest(item, RESOURCE, "2004")})
+        self.assertEqual(result.details, Scorm2004Details("FULL"))
+
+    def test_missing_identifiers_prevent_invalid_metadata(self):
+        for name, source in (
+            ("imsmanifest.xml", manifest(ITEM, RESOURCE).replace('identifier="lesson"', "")),
+            ("cmi5.xml", '<courseStructure><course><title><langstring>Name</langstring></title>'
+             '</course><au id="one"><url>one.html</url></au></courseStructure>'),
+            ("tincan.xml", '<tincan><activities><activity id="one"><name>One</name>'
+             '<launch>one.html</launch></activity></activities></tincan>'),
+            ("tincan.xml", '<tincan><activities><activity id="one" type="course"><name>One</name>'
+             '<launch>one.html</launch></activity><activity/></activities></tincan>'),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(parse_package({name: source}), ParseFailure("PARSE"))
+
+    def test_relative_lom_path(self):
+        source = manifest(ITEM, RESOURCE, metadata="<location>./other/../lom/info.xml</location>")
+        result = parse_package({"imsmanifest.xml": source, "lom/info.xml":
+            "<lom><general><description><string>Text</string></description></general></lom>"})
+        self.assertEqual(result.description, "Text")
+
+    def test_foreign_cmi5_names_do_not_replace_core_metadata(self):
+        source = """<courseStructure xmlns="urn:cmi5" xmlns:v="urn:vendor">
+          <course id="course"><title><langstring>Test</langstring></title><v:au/></course>
+          <v:metadata><au id="child"/></v:metadata><au xmlns="" id="outside"/>
+          <au id="real" v:id="other" masteryScore="1.1" moveOn="Later">
+            <v:url>other</v:url><url>real.html</url>
+          </au></courseStructure>"""
+        result = parse_package({"cmi5.xml": source})
+        self.assertEqual(result.launch_url, "real.html")
+        self.assertEqual(result.details, Cmi5Details(["real"], None))
+
+    def test_reject_missing_au_for_prerequisite(self):
+        course = AICC | {"city.cst": AICC["city.cst"] + "\nsection,Z,A"}
+        self.assertEqual(parse_package(course), ParseFailure("PARSE"))
+
+    def test_projection_sorts_manual_diagnostics_without_mutation(self):
+        issues = [Diagnostic("ORPHANED_RESOURCE", "WARNING", "imsmanifest.xml"),
+                  Diagnostic("SCORM12_MISSING_RESOURCE_REF", "ERROR", "imsmanifest.xml"),
+                  Diagnostic("DUPLICATE_IDENTIFIER", "ERROR", "imsmanifest.xml")]
+        result = ParseFailure("PARSE", diagnostics=issues)
+        projection = result.to_dict()
+        self.assertEqual(projection["errors"], ["DUPLICATE_IDENTIFIER", "SCORM12_MISSING_RESOURCE_REF"])
+        self.assertEqual([d["code"] for d in projection["diagnostics"]],
+                         projection["errors"] + projection["warnings"])
+        self.assertEqual(issues[0].severity, "WARNING")

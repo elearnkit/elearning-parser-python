@@ -99,7 +99,12 @@ class _Result:
 
     def to_dict(self) -> dict[str, Any]:
         """Return a JSON-ready protocol 3 response, including code arrays."""
-        return dict(asdict(self, dict_factory=_wire_fields), errors=self.errors, warnings=self.warnings)
+        result = asdict(self, dict_factory=_wire_fields)
+        records = result["diagnostics"]
+        records.sort(key=lambda d: (d["severity"], d["code"]))
+        result["errors"] = [d["code"] for d in records if d["severity"] == "ERROR"]
+        result["warnings"] = [d["code"] for d in records if d["severity"] == "WARNING"]
+        return result
 
 
 @dataclass(slots=True)

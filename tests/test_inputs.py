@@ -83,3 +83,28 @@ class InputTest(TestCase):
             (path / "source.txt").write_text(FILES["imsmanifest.xml"], encoding="utf-8")
             (path / "imsmanifest.xml").symlink_to("source.txt")
             self.assertEqual(parse_path(path), ParseFailure("DETECTION"))
+
+    def test_decoder_failures_are_package_errors(self):
+        from lzma import LZMAError
+        from zipfile import ZIP_BZIP2, ZIP_LZMA
+
+        for kind, failure in ((ZIP_BZIP2, OSError("Invalid data stream")),
+                              (ZIP_LZMA, LZMAError("Corrupt input data"))):
+            data = BytesIO()
+            with ZipFile(data, "w", compression=kind) as out:
+                out.writestr("cmi5.xml", "<courseStructure/>")
+            with patch("zipfile.ZipExtFile.read", side_effect=failure):
+                self.assertEqual(parse_zip(data), ParseFailure("PARSE"))
+            with patch("zipfile.ZipExtFile.read", side_effect=OSError(5, "I/O failure")):
+                with self.assertRaises(OSError):
+                    parse_zip(data)
+
+    def test_directory_propagates_file_status_errors(self):
+        with TemporaryDirectory() as root:
+            Path(root, "cmi5.xml").touch()
+            with patch.object(Path, "lstat", side_effect=PermissionError):
+                with self.assertRaises(PermissionError):
+                    parse_path(root)
+
+    def test_unrelated_xml_encoding_does_not_block_metadata(self):
+        self.assertEqual(parse_bytes(archive(FILES | {"unrelated.xml": b"\xff"})), parse_package(FILES))

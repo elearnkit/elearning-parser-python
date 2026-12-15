@@ -9,6 +9,7 @@ class _Builder(ET.TreeBuilder):
         super().__init__()
         self.depth = 0
         self.root_namespaces = root_namespaces
+        self.cmi5_namespace: str | None = None
 
     def start_ns(self, prefix: str, uri: str) -> None:
         if not self.depth and self.root_namespaces is not None:
@@ -21,14 +22,23 @@ class _Builder(ET.TreeBuilder):
         self.depth += 1
         if self.depth > 128:
             raise ET.ParseError("Too many nested elements")
-        # Use local names for core metadata while retaining extension namespaces.
-        if local(tag) not in {"extension", "extensions"}:
-            tag = local(tag)
-        return super().start(tag, {local(key): value for key, value in attrs.items()})
+        if self.depth == 1 and local(tag) == "courseStructure":
+            self.cmi5_namespace = tag.removesuffix("courseStructure")
+        # Foreign cmi5 attributes must not shadow an AU's own id or moveOn.
+        if self.cmi5_namespace is None:
+            attrs = {local(key): value for key, value in attrs.items()}
+        return super().start(self._tag(tag), attrs)
+
+    def _tag(self, tag: str) -> str:
+        if self.cmi5_namespace is not None:
+            if self.cmi5_namespace and not tag.startswith("{"):
+                return "{}" + tag  # An explicit namespace reset is outside cmi5.
+            return tag.removeprefix(self.cmi5_namespace)
+        return tag if local(tag) in {"extension", "extensions"} else local(tag)
 
     def end(self, tag: str) -> ET.Element:
         self.depth -= 1
-        return super().end(tag if local(tag) in {"extension", "extensions"} else local(tag))
+        return super().end(self._tag(tag))
 
 
 def local(tag: str) -> str:
