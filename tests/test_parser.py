@@ -4,7 +4,7 @@ import unittest
 from elearnkit_parser import (
     AiccDetails, AiccPrerequisite, Cmi5Details, CompletionThreshold, Diagnostic,
     ModuleMetadata, ParseFailure, Scorm12Details, Scorm2004Details, TinCanDetails,
-    parse_package,
+    parse_package, parse_package_json,
 )
 
 
@@ -216,6 +216,44 @@ class PackageTest(unittest.TestCase):
                       source.replace("<metadata>", '<metadata xmlns:ns="http://www.adlnet.org/xsd/adlcp_v1p2">')):
             self.assertEqual(parse_package({"imsmanifest.xml": value}), ParseFailure("DETECTION"))
 
+    def test_resource_completion_scores(self):
+        resource = RESOURCE.replace(
+            "/>", "><metadata><adl:location>unit.xml</adl:location></metadata></resource>"
+        )
+        files = {"imsmanifest.xml": manifest(ITEM, resource, "2004")}
+        self.assertIsInstance(parse_package(files), ModuleMetadata)
+        for behavior in (
+            "<BEHAVIOR><thresholdscoreforcompletion>NaN</thresholdscoreforcompletion></BEHAVIOR>",
+            '<behavior thresholdScoreForCompletion="NaN"/>',
+        ):
+            files["unit.xml"] = (
+                f"<lom><technical><scormenginepackageproperties>{behavior}"
+                "</scormenginepackageproperties></technical></lom>"
+            )
+            self.assertEqual(parse_package(files), ParseFailure("PARSE"))
+            self.assertEqual(json.loads(parse_package_json(files))["error"], "PARSE")
+
+    def test_repeated_completion_scores(self):
+        def score(value):
+            return f"<thresholdScoreForCompletion>{value}</thresholdScoreForCompletion>"
+
+        for separator in ("", "</behavior><behavior>"):
+            for first, last in [("0.1", "bad"), ("bad", "0.2"), ("0.1", "0.2"), ("0.1", "")]:
+                with self.subTest(separator=separator, first=first, last=last):
+                    lom = f"""<lom><technical><ScormEnginePackageProperties>
+                        <behavior>{score(first)}{separator}{score(last)}</behavior>
+                        </ScormEnginePackageProperties></technical></lom>"""
+                    files = {"imsmanifest.xml": manifest(ITEM, RESOURCE, "2004", lom)}
+                    full = json.loads(parse_package_json(files))
+                    if "bad" in (first, last):
+                        self.assertEqual(parse_package(files), ParseFailure("PARSE"))
+                        self.assertEqual(full["error"], "PARSE")
+                    else:
+                        metadata = full["metadata"]["manifest"]["metadata"]
+                        props = metadata["lom"]["technical"]["packageProperties"]
+                        value = props["behavior"]["thresholdScoreForCompletion"]
+                        self.assertEqual(value, 0.2 if last else None)
+
     def test_completion_threshold_defaults(self):
         for xml, expected in (
             ("<completionThreshold/>", CompletionThreshold(False, 1, 1)),
@@ -257,11 +295,11 @@ class PackageTest(unittest.TestCase):
             result = parse_package({"imsmanifest.xml": manifest(item, RESOURCE, "2004")})
             self.assertEqual(result.details.sequencing_level, "FULL")
 
-    def test_scorm_duplicate_items_and_blank_launch(self):
+    def test_scorm_duplicate_item_ids_only_report_blank_launch(self):
         items = ITEM + '<item identifier=" item_1 " identifierref="blank"/>'
         resources = RESOURCE + '<resource identifier="blank" adl:scormtype="sco" href=" "/>'
         result = parse_package({"imsmanifest.xml": manifest(items, resources)})
-        self.assertEqual(result.errors, ["DUPLICATE_IDENTIFIER", "SCORM12_MISSING_LAUNCH_URL"])
+        self.assertEqual(result.errors, ["SCORM12_MISSING_LAUNCH_URL"])
         self.assertEqual(result.launch_url, "map.html")
 
     def test_unsupported_scorm_values_do_not_enter_sparse_maps(self):

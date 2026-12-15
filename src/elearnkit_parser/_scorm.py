@@ -14,6 +14,21 @@ from .models import (
     Scorm12Details, Scorm2004Details, SequencingLevel, invalid,
 )
 
+
+def completion_score(raw: str) -> Decimal | None:
+    """Preserve authored scale within the signed 32-bit decimal scale range."""
+    text = raw.strip()
+    if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+        return None
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        return None
+    if not -2147483648 <= -value.as_tuple().exponent <= 2147483647:
+        return None
+    return value.copy_abs() if value.is_zero() else value
+
+
 _TIMEOUTS = {"exit,message", "exit,no message", "continue,message", "continue,no message"}
 _ROLLUP = {"satisfied", "notSatisfied", "completed", "incomplete"}
 _NAVIGATION = {"continue", "previous", "exit", "exitAll", "abandon", "abandonAll", "suspendAll"}
@@ -167,8 +182,6 @@ def _diagnostics(
     referenced = set()
     for org in orgs:
         for item in org.iter("item"):
-            if identifier := item.get("identifier"):
-                ids[identifier] += 1
             if ref := item.get("identifierref"):
                 referenced.add(ref)
                 if ref not in resource_ids:
@@ -181,6 +194,47 @@ def _diagnostics(
         if _is_sco(resource) and not resource.get("href", "").strip():
             errors.append(prefix + "_MISSING_LAUNCH_URL")
     return [Diagnostic(code, "ERROR", _MANIFEST) for code in sorted(errors)] + warnings
+
+
+def _valid_scores(root: Element) -> bool:
+    # Java validates every occurrence before retaining the last bound value.
+    for properties in root.iter():
+        if properties.tag.lower() != "scormenginepackageproperties":
+            continue
+        for behavior in properties:
+            if behavior.tag.lower() != "behavior":
+                continue
+            values = list(behavior.attrib.items())
+            values.extend((child.tag, child.text or "") for child in behavior)
+            for name, value in values:
+                if (name.lower() == "thresholdscoreforcompletion" and value.strip()
+                        and completion_score(value) is None):
+                    return False
+    return True
+
+
+def _valid_package_scores(root: Element, files: Mapping[str, str],
+                          course_path: str, course_lom: Element | None) -> bool:
+    if not _valid_scores(root):
+        return False
+    checked = set()
+    if course_lom is not None and course_path in files:
+        checked.add(course_path)
+        if not _valid_scores(course_lom):
+            return False
+    for metadata in root.iter("metadata"):
+        for child in metadata:
+            if child.tag.lower() != "location":
+                continue
+            path = posixpath.normpath((child.text or "").strip())
+            if (path in checked or path.startswith(("/", "../"))
+                    or not path.lower().endswith(".xml") or path not in files):
+                continue
+            checked.add(path)
+            external = external_xml(files[path])
+            if external is not None and not _valid_scores(external):
+                return False
+    return True
 
 
 def parse_scorm(files: Mapping[str, str]) -> ParseResult:
@@ -219,6 +273,9 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         lom = external_xml(files[location])
         if lom is None:
             return ParseFailure("PARSE")
+
+    if not _valid_package_scores(root, files, location, lom):
+        return ParseFailure("PARSE")
 
     orgs = root.findall("organizations/organization")
     container = root.find("organizations")

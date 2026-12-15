@@ -71,8 +71,8 @@ def activities(reader: ManifestReader, root: Element, summary: ModuleMetadata) -
             )
             for u in units
         },
-        blockIds=[b["id"] for b in blocks],
-        objectiveIds=[],
+        blockIds=[b["id"] for b in manifest["blocks"] or []],
+        objectiveIds=[o["id"] for o in (manifest["objectives"] or {}).get("objectives") or []],
         activityTypes=values("activityType"),
         courseContextTemplate=manifest["course"]["contextTemplate"],
         assignableUnitContextTemplates=values("contextTemplate"),
@@ -107,6 +107,8 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
     indicators = set()
     locations = manifest.get("xsi:schemaLocation", "").lower()
     for key in ("imsss", "adlseq", "adlnav"):
+        if manifest.get("xmlns:" + key):
+            indicators.add(key.upper() + "_NAMESPACE")
         if key in locations:
             indicators.add("SCHEMA_LOCATION_" + key.upper())
     resources = manifest["resources"]["resourceList"] or []
@@ -169,6 +171,7 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
             ("sequencingRules", "RULES"),
             ("objectives", "OBJECTIVES"),
             ("adlObjectives", "ADL_OBJECTIVES"),
+            ("auxiliaryResources", "AUXILIARY_RESOURCES"),
             ("id", "ID"),
             ("idRef", "IDREF"),
             ("constrainChoiceConsiderations", "CONSTRAIN_CHOICE"),
@@ -215,14 +218,37 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
     )
 
 
-def scorm(reader: ManifestReader, root: Element, summary: ModuleMetadata) -> Record:
-    legacy = summary.module_type == "SCORM_12"
-    edition = "12" if legacy else "2004"
+def read_manifest(reader: ManifestReader, root: Element, edition: str) -> Record:
     manifest: Record = {k: v for k, v in root.attrib.items() if k in ("identifier", "version")}
     for key in ("organizations", "resources"):
         manifest[key] = reader.read(root.find(key), key + edition)
     if (metadata := root.find("metadata")) is not None:
         manifest["metadata"] = reader.read(metadata, "metadata")
+    if edition == "12" and root.get("base"):
+        manifest["base"] = root.get("base")
+    if edition == "2004":
+        # Java binds ordinary prefix-named attributes here, ignoring xmlns declarations.
+        for prefix in ("adlcp", "adlnav", "adlseq", "imsss"):
+            if prefix in root.attrib:
+                manifest["xmlns:" + prefix] = root.attrib[prefix]
+        if "schemaLocation" in root.attrib:
+            manifest["xsi:schemaLocation"] = root.get("schemaLocation")
+        if (collection := root.find("sequencingCollection")) is not None:
+            manifest["sequencingCollection"] = reader.read(collection, "sequenceCollection")
+    if nested := root.findall("manifest"):
+        children = [read_manifest(reader, node, edition) for node in nested]
+        if edition == "2004":
+            for child in children:
+                if (child.get("organizations") or {}).get("organizationList") and child.get("resources"):
+                    sequencing(child, [], "NONE")
+        manifest["subManifests"] = children
+    return manifest
+
+
+def scorm(reader: ManifestReader, root: Element, summary: ModuleMetadata) -> Record:
+    legacy = summary.module_type == "SCORM_12"
+    edition = "12" if legacy else "2004"
+    manifest = read_manifest(reader, root, edition)
     if not legacy:
         for node in root.iter():
             for attr in ("identifier", "identifierref", "default"):
@@ -251,10 +277,6 @@ def scorm(reader: ManifestReader, root: Element, summary: ModuleMetadata) -> Rec
                 if i["identifier"] and i["dataFromLMS"] is not None
             },
         )
-    if "schemaLocation" in root.attrib:
-        manifest["xsi:schemaLocation"] = root.get("schemaLocation")
-    if (collection := root.find("sequencingCollection")) is not None:
-        manifest["sequencingCollection"] = reader.read(collection, "sequenceCollection")
     assert isinstance(summary.details, Scorm2004Details)
     return dict(manifest=manifest, **sequencing(manifest, items, summary.details.sequencing_level))
 
