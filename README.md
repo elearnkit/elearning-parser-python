@@ -7,7 +7,16 @@ standard library. It never executes course content or uploads the package.
 
 ## Install
 
-In a Python 3.11+ virtual environment, run `python -m pip install elearnkit-parser==0.1.0`.
+Use Python 3.11 or later. Install the tested wheel from the
+[0.1.0 release](https://github.com/elearnkit/elearning-parser-python/releases/tag/v0.1.0).
+The parser uses the standard library at runtime.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.0/elearnkit_parser-0.1.0-py3-none-any.whl#sha256=2b9efac0fa5ba4ea54a78da42427e52c5470f25d18d84398cf8a2d78f085cf59
+```
+
 Alternatively, install from a checkout.
 
 ```sh
