@@ -1,0 +1,121 @@
+"""AICC joins and prerequisite rules adapted from eLearnKit TypeScript (see NOTICE)."""
+
+import csv
+import re
+from collections.abc import Mapping
+from io import StringIO
+
+from .models import AiccDetails, AiccPrerequisite, ModuleMetadata, ParseFailure, ParseResult, invalid
+
+
+def _course(source: str) -> dict[str, str]:
+    course = {}
+    active = False
+    for raw in source.removeprefix("\ufeff").splitlines():
+        line = raw.strip()
+        if line.startswith("["):
+            active = line.lower() == "[course]"
+        elif active and "=" in line:
+            key, value = line.split("=", 1)
+            course[key.strip().lower()] = value.strip()
+    return course
+
+
+def _table(source: str) -> list[dict[str, str]]:
+    reader = csv.reader(StringIO(source.removeprefix("\ufeff")), strict=True)
+    header = [field.strip().lower() for field in next(reader, [])]
+    return [dict(zip(header, (value.strip() for value in row))) for row in reader if any(row)]
+
+
+def _prerequisite(member: str, expression: str) -> AiccPrerequisite | None:
+    """Convert the expression to postfix without evaluating learner state."""
+    operators: list[str] = []
+    output: list[str] = []
+    optional: dict[str, None] = {}
+    precedence = {"NOT": 3, "AND": 2, "OR": 1}
+    symbols = {"!": "NOT", "&": "AND", "|": "OR"}
+    expect_operand = True
+    star = False
+    for token in re.findall(r"[()!&|*]|[^\s()!&|*]+", expression):
+        op = symbols.get(token, token.upper())
+        if star and (op in precedence or token in {"(", ")", "*"}):
+            return None
+        if token == "(" or op == "NOT":
+            if not expect_operand:
+                return None
+            operators.append(op)
+        elif token == ")":
+            if expect_operand:
+                return None
+            while operators and operators[-1] != "(":
+                output.append(operators.pop())
+            if not operators:
+                return None
+            operators.pop()
+        elif op in {"AND", "OR"}:
+            if expect_operand:
+                return None
+            while operators and precedence.get(operators[-1], 0) >= precedence[op]:
+                output.append(operators.pop())
+            operators.append(op)
+            expect_operand = True
+        elif token == "*":
+            if not expect_operand:
+                return None
+            star = True
+        else:
+            if not expect_operand:
+                return None
+            if star:
+                optional[token] = None
+                star = False
+            output.append(token)
+            expect_operand = False
+    if not member or expect_operand or "(" in operators:
+        return None
+    output.extend(reversed(operators))
+    return AiccPrerequisite(member, output, list(optional))
+
+
+def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
+    names = {path.lower(): path for path in files if "/" not in path}
+    for path, manifest in sorted(names.items()):
+        if not path.endswith(".crs"):
+            continue
+        tables = [path[:-4] + suffix for suffix in (".au", ".des", ".cst")]
+        if not all(name in names for name in tables):
+            continue
+        course = _course(files[manifest])
+        if not (title := course.get("course_title")):
+            return invalid(manifest, "AICC_MISSING_TITLE")
+        try:
+            units, descriptions, structure = (_table(files[names[name]]) for name in tables)
+        except csv.Error:
+            return ParseFailure("PARSE")
+        if not (identifier := course.get("course_id")) or not structure:
+            return ParseFailure("PARSE")
+        ids = [row.get("system_id", "") for row in units]
+        root = next((row for row in structure if row.get("block", "").upper() == "ROOT"),
+                    structure[0])
+        member = root.get("member")
+        if not member or member not in ids or not all(ids):
+            return ParseFailure("PARSE")
+        launch = units[ids.index(member)].get("file_name")
+        if not launch:
+            return invalid(manifest, "AICC_MISSING_LAUNCH_URL")
+        desc = next((row.get("description") for row in descriptions
+                     if row.get("system_id") == member), None)
+        rules = []
+        for row in structure:
+            if expression := row.get("prerequisites"):
+                rule = _prerequisite(row.get("member", ""), expression)
+                if rule is None:
+                    return ParseFailure("PARSE")
+                rules.append(rule)
+        return ModuleMetadata(
+            module_type="AICC", edition="AICC", manifest_file=manifest,
+            identifier=identifier, title=title, description=desc or None,
+            launch_url=launch, multiple_launchable_units=len(ids) > 1,
+            details=AiccDetails(ids, rules), version=course.get("version") or None,
+        )
+    return None
