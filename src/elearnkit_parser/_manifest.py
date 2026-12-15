@@ -1,5 +1,6 @@
 """Read the complete XML manifest using the shared field definitions."""
 
+import math
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -13,14 +14,18 @@ from ._xml import external_xml, local, number
 Record = dict[str, Any]
 
 
-def duration(raw: str) -> Decimal | float:
+def duration(raw: str) -> Decimal | float | None:
     if raw.startswith("P") and ("Y" in raw or "M" in raw.partition("T")[0]):
         raw = "PT" + raw.partition("T")[2]
     if ":" in raw and not raw.startswith("P"):
         parts = raw.split(":")
+        if len(parts) > 3 or any(number(part) is None for part in parts):
+            return None
         seconds = sum(float(part) * 60**i for i, part in enumerate(reversed(parts)))
     else:
         seconds = _seconds(raw)
+    if not math.isfinite(seconds) or abs(seconds) >= 2**63:
+        return None
     return Decimal(str(seconds)).quantize(Decimal("0.000000001")) if seconds else 0.0
 
 
@@ -40,10 +45,14 @@ def threshold(node: Element) -> Record:
     )
 
 
-def context(node: Element) -> Any:
-    return {
-        local(child.tag): context(child) if len(child) else (child.text or "") for child in node
-    }
+def context(node: Element) -> Record:
+    # The serialized model groups repeated XML local names in source order.
+    groups: dict[str, list[Any]] = {}
+    for child in node:
+        groups.setdefault(local(child.tag), []).append(
+            context(child) if len(child) else child.text or ""
+        )
+    return {k: values[0] if len(values) == 1 else values for k, values in groups.items()}
 
 
 class ManifestReader:
@@ -135,9 +144,13 @@ class ManifestReader:
                 value = 0.0
             if isinstance(value, str):
                 if key == "measureThreshold":
-                    value = str(measure(value))
+                    value = (
+                        str(measure(value))
+                        if number(value) is not None and abs(Decimal(value)) <= 1
+                        else None
+                    )
                 elif key == "minimumPercent":
-                    value = str(Decimal(value).normalize())
+                    value = str(Decimal(value).normalize()) if number(value) is not None else None
                 elif key == "targetObjectiveID":
                     value = " ".join(unquote(value).split())
                 elif key == "objectiveID" or (
@@ -145,12 +158,9 @@ class ManifestReader:
                 ):
                     value = value.strip()
             result[key] = value
-        if kind == "metadata" and (location := result["location"]):
+        if kind in ("metadata", "componentMetadata") and (location := result["location"]):
             if location in self.files and location.lower().endswith(".xml"):
                 result["lom"] = self.read(external_xml(self.files[location]), "lom")
-        if kind in ("resource2004", "item2004", "org2004", "file") and result.get("metadata"):
-            result["metadata"].pop("schema", None)
-            result["metadata"].pop("schemaVersion", None)
         if kind == "meta":
             for contribution in result["contribute"] or []:
                 contribution.pop("centities", None)

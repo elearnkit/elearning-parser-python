@@ -8,7 +8,7 @@ from io import StringIO
 from .models import AiccDetails, AiccPrerequisite, ModuleMetadata, ParseFailure, ParseResult, invalid
 
 
-def _course(source: str) -> tuple[dict[str, str], str]:
+def _course(source: str, section_name: str = "[course]") -> tuple[dict[str, str], str]:
     course = {}
     description = []
     section = ""
@@ -18,15 +18,15 @@ def _course(source: str) -> tuple[dict[str, str], str]:
             section = line.lower()
         elif section == "[course_description]":
             description.append(raw)
-        elif section == "[course]" and "=" in line:
+        elif section == section_name and "=" in line:
             key, value = line.split("=", 1)
             course[key.strip().lower()] = value.strip()
     return course, "\n".join(description).strip()
 
 
-def _table(source: str) -> list[dict[str, str]]:
+def _table(source: str, preserve_header: bool = False) -> list[dict[str, str]]:
     reader = csv.reader(StringIO(source.removeprefix("\ufeff")), strict=True)
-    header = [field.strip().lower() for field in next(reader, [])]
+    header = [field.strip() if preserve_header else field.strip().lower() for field in next(reader, [])]
     return [dict(zip(header, (value.strip() for value in row))) for row in reader if any(row)]
 
 
@@ -37,6 +37,7 @@ def _prerequisite(member: str, expression: str) -> AiccPrerequisite | None:
     optional: dict[str, None] = {}
     precedence = {"NOT": 3, "AND": 2, "OR": 1}
     symbols = {"!": "NOT", "&": "AND", "|": "OR"}
+    expression = re.sub(r"\*(?=\s)", "", expression)
     expect_operand = True
     star = False
     for token in re.findall(r"[()!&|*]|[^\s()!&|*]+", expression):
@@ -93,6 +94,9 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
             return invalid(manifest, "AICC_MISSING_TITLE")
         try:
             units, descriptions, structure = (_table(files[names[name]]) for name in tables)
+            for suffix in (".pre", ".ort"):
+                if (optional := names.get(path[:-4] + suffix)) is not None:
+                    _table(files[optional])
         except csv.Error:
             return ParseFailure("PARSE")
         if not (identifier := course.get("course_id")) or not structure:

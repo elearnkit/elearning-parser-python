@@ -74,7 +74,7 @@ def activities(reader: ManifestReader, root: Element, summary: ModuleMetadata) -
         blockIds=[b["id"] for b in blocks],
         objectiveIds=[],
         activityTypes=values("activityType"),
-        courseContextTemplate=details["courseContextTemplate"],
+        courseContextTemplate=manifest["course"]["contextTemplate"],
         assignableUnitContextTemplates=values("contextTemplate"),
         entitlementKeys=values("entitlementKey"),
         launchMethods={k: enum_name(v) for k, v in values("launchMethod").items()},
@@ -84,14 +84,16 @@ def activities(reader: ManifestReader, root: Element, summary: ModuleMetadata) -
     )
 
 
-def hash_order(values: list[str]) -> list[str]:
+def hash_order(values: list[str | None]) -> list[str | None]:
     """Order string set entries by the backing hash table buckets."""
     unique = list(dict.fromkeys(values))
     capacity = 16
     while len(unique) * 4 > capacity * 3:
         capacity *= 2
 
-    def bucket(key: str) -> int:
+    def bucket(key: str | None) -> int:
+        if key is None:
+            return 0
         h = 0
         data = key.encode("utf-16-be")
         for i in range(0, len(data), 2):
@@ -138,17 +140,21 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
             indicators.add("ITEM_IS_VISIBLE_FALSE")
         if threshold := item["completionThreshold"]:
             indicators.add("COMPLETION_THRESHOLD")
-            thresholds[key] = {
-                k: v if isinstance(v, bool) else Decimal(v) for k, v in threshold.items()
-            }
+            if key:
+                thresholds[key] = {
+                    k: v if isinstance(v, bool) else Decimal(v) for k, v in threshold.items()
+                }
         if nav := (item["presentation"] or {}).get("navigationInterface"):
             if nav["hideLMSUI"]:
                 indicators.add("PRESENTATION_CONTROLS")
-                hidden[key] = [enum_name(v) for v in nav["hideLMSUI"]]
+                if key:
+                    hidden[key] = [enum_name(v) for v in nav["hideLMSUI"]]
         seq = item["sequencing"] or {}
         if seq:
             indicators.add("ACTIVITY_SEQUENCING")
             sequences.append(seq)
+        if not key:
+            continue
         inherited = definitions.get(seq.get("idRef"), {})
         if mode := seq.get("controlMode"):
             controls[key] = mode
@@ -194,10 +200,14 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
         completionThresholds=thresholds,
         hideLmsUi=hidden,
         dataFromLms={
-            i["identifier"]: i["dataFromLMS"] for i in items if i["dataFromLMS"] is not None
+            i["identifier"]: i["dataFromLMS"]
+            for i in items
+            if i["identifier"] and i["dataFromLMS"] is not None
         },
         timeLimitActions={
-            i["identifier"]: enum_name(i["timeLimitAction"]) for i in items if i["timeLimitAction"]
+            i["identifier"]: enum_name(i["timeLimitAction"])
+            for i in items
+            if i["identifier"] and i["timeLimitAction"]
         },
         hasSequencing=level == "FULL",
         sequencingIndicators=sorted(indicators),
@@ -226,15 +236,19 @@ def scorm(reader: ManifestReader, root: Element, summary: ModuleMetadata) -> Rec
         return dict(
             manifest=manifest,
             masteryScores={
-                i["identifier"]: i["masteryScore"] for i in items if i["masteryScore"] is not None
+                i["identifier"]: i["masteryScore"]
+                for i in items
+                if i["identifier"] and i["masteryScore"] is not None
             },
             prerequisites={
                 i["identifier"]: i["prerequisites"]["value"]
                 for i in items
-                if i["prerequisites"] and i["prerequisites"]["value"]
+                if i["identifier"] and i["prerequisites"] and i["prerequisites"]["value"]
             },
             customData={
-                i["identifier"]: i["dataFromLMS"] for i in items if i["dataFromLMS"] is not None
+                i["identifier"]: i["dataFromLMS"]
+                for i in items
+                if i["identifier"] and i["dataFromLMS"] is not None
             },
         )
     if "schemaLocation" in root.attrib:

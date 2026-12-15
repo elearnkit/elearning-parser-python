@@ -45,7 +45,8 @@ def fatal(result: ParseFailure, base: str) -> dict[str, Any]:
         message = "SCORM 2004 manifest is missing a required " + missing
     elif code.startswith("AICC_"):
         location = ".crs file"
-        message = "AICC module has empty or missing title in course file (expected in [Course_Data] section)"
+        missing = "title" if title else "launch URL"
+        message = f"AICC module has empty or missing {missing} in course file (expected in [Course_Data] section)"
     else:
         name = "cmi5" if code.startswith("CMI5_") else "TinCan"
         message = (
@@ -86,7 +87,7 @@ def scorm_issues(root: Element, legacy: bool) -> list[Issue]:
             )
     for r in resources:
         identifier = r.get("identifier")
-        if identifier not in references:
+        if identifier and identifier not in references:
             issues.append(
                 issue(
                     "ORPHANED_RESOURCE",
@@ -122,7 +123,7 @@ def scorm_issues(root: Element, legacy: bool) -> list[Issue]:
                     )
                 )
     for r in resources:
-        if r.get("scormtype", r.get("scormType")) == "sco" and not r.get("href"):
+        if r.get("scormtype", r.get("scormType")) == "sco" and not r.get("href", "").strip():
             identifier = r.get("identifier")
             issues.append(
                 issue(
@@ -132,4 +133,15 @@ def scorm_issues(root: Element, legacy: bool) -> list[Issue]:
                     "Add an href attribute pointing to the SCO's launch file",
                 )
             )
+    if legacy:
+        for org in orgs:
+            if not any(i.get("identifierref", "").strip() for i in org.iter("item")):
+                issues.append(
+                    issue(
+                        "SCORM12_NO_LAUNCHABLE_RESOURCE",
+                        f"organization[@identifier='{org.get('identifier')}']",
+                        f"Organization '{org.get('identifier')}' has no launchable resources",
+                        "Add at least one item with an identifierref attribute to reference a launchable resource",
+                    )
+                )
     return issues

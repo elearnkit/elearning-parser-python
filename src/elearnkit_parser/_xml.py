@@ -52,7 +52,8 @@ def external_xml(source: str) -> ET.Element | None:
     # Legacy LOM writers sometimes leave a bare ampersand in a vCard or URL.
     root = xml(source)
     if root is None and "&" in source:
-        return xml(re.sub(r"&(?!#?[a-zA-Z0-9]+;)", "&amp;", source))
+        return xml(re.sub(r"<!\[CDATA\[.*?\]\]>|&(?!#?[a-zA-Z0-9]+;)",
+                          lambda m: "&amp;" if m[0] == "&" else m[0], source, flags=re.S))
     return root
 
 

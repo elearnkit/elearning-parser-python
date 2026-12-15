@@ -18,7 +18,7 @@ MODELS = {
     "metadata": ["metadata", "metadata", None],
     "items": ["item", "*item12", None],
     "parameters": ["parameters", "text", None],
-    "masteryScore": ["masteryScore", "float", None],
+    "masteryScore": ["masteryscore", "float", None],
     "prerequisites": ["prerequisites", "prerequisite", None],
     "timeLimitAction": ["timeLimitAction", "text", None],
     "dataFromLMS": ["dataFromLMS", "text", None],
@@ -46,7 +46,7 @@ MODELS = {
   "org2004": {
     "identifier": ["identifier", "text", None],
     "title": ["title", "text", None],
-    "metadata": ["metadata", "metadata", None],
+    "metadata": ["metadata", "componentMetadata", None],
     "items": ["item", "*item2004", None],
     "structure": ["structure", "text", "hierarchical"],
     "sequencing": ["sequencing", "sequencing", None],
@@ -57,10 +57,10 @@ MODELS = {
     "identifier": ["identifier", "text", None],
     "identifierref": ["identifierref", "text", None],
     "title": ["title", "text", None],
-    "metadata": ["metadata", "metadata", None],
+    "metadata": ["metadata", "componentMetadata", None],
     "items": ["item", "*item2004", None],
     "parameters": ["parameters", "text", None],
-    "masteryScore": ["masteryScore", "float", None],
+    "masteryScore": ["masteryscore", "float", None],
     "prerequisites": ["prerequisites", "prerequisite", None],
     "timeLimitAction": ["timeLimitAction", "text", None],
     "dataFromLMS": ["dataFromLMS", "text", None],
@@ -77,8 +77,8 @@ MODELS = {
   },
   "resource2004": {
     "identifier": ["identifier", "text", None],
-    "metadata": ["metadata", "metadata", None],
-    "type": ["type", "text", None],
+    "metadata": ["metadata", "componentMetadata", None],
+    "type": ["type", "text", "webcontent"],
     "base": ["base", "text", None],
     "href": ["href", "text", None],
     "files": ["file", "*file", None],
@@ -88,7 +88,7 @@ MODELS = {
   "file": {
     "exists": ["-", "bool", False],
     "href": ["href", "text", None],
-    "metadata": ["metadata", "metadata", None],
+    "metadata": ["metadata", "componentMetadata", None],
   },
   "dependency": {
     "identifierref": ["identifierref", "text", None],
@@ -252,7 +252,7 @@ MODELS = {
   },
   "metadata": {
     "schema": ["schema", "text", None],
-    "schemaVersion": ["schemaVersion", "text", None],
+    "schemaVersion": ["schemaversion", "text", None],
     "location": ["location", "text", None],
     "lom": ["lom", "lom", None],
   },
@@ -505,5 +505,9 @@ MODELS = {
     "objectives": ["objectives", "text", None],
     "assignableUnits": ["au", "*au", None],
     "blocks": ["block", "*block", None],
+  },
+  "componentMetadata": {
+    "location": ["location", "text", None],
+    "lom": ["lom", "lom", None],
   },
 }

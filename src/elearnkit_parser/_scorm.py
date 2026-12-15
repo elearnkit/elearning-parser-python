@@ -192,8 +192,10 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         # Organization metadata can identify the edition without supplying course LOM.
         for metadata in root.findall("organizations/organization/metadata"):
             if text(metadata, "schema").upper() == "ADL SCORM":
-                version = text(metadata, "schemaversion")
-                break
+                candidate = text(metadata, "schemaversion")
+                if re.match(r"(1\.2|2004|(?:CAM +)?1\.3)\b", candidate, re.I):
+                    version = candidate
+                    break
     legacy = bool(re.match(r"1\.2\b", version))
     second_edition = not version and "http://www.adlnet.org/xsd/adlcp_v1p2" in namespaces
     if not legacy and not second_edition and not re.match(r"(2004|(?:CAM +)?1\.3)\b", version, re.I):
@@ -229,6 +231,14 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         return invalid(_MANIFEST, prefix + "_MISSING_TITLE")
 
     resources = root.findall("resources/resource")
+    if any(r.get("scormtype", r.get("scormType")) not in (None, "", "asset", "sco")
+           for r in resources):
+        return ParseFailure("PARSE")
+    if legacy:
+        for item in root.iter("item"):
+            limit = text(item, "maxtimeallowed")
+            if _seconds(limit) >= 2**63 or (":" in limit and any(number(v) is None for v in limit.split(":"))):
+                return ParseFailure("PARSE")
     by_id = {r.attrib["identifier"]: r for r in resources if r.get("identifier")}
     if org is None or not (launch := _launch(org, by_id)):
         return invalid(_MANIFEST, prefix + "_MISSING_LAUNCH_URL")

@@ -25,7 +25,7 @@ def expression(member: str, raw: str) -> Record | None:
     tokens = []
     ids = {}
     operators = {"|": "OR", "&": "AND", "!": "NOT"}
-    for value in re.findall(r"\*?[^\s()!&|]+|[()!&|]", raw):
+    for value in re.findall(r"\*?[^\s()!&|*]+|[()!&|]", raw):
         optional = value.startswith("*")
         value = value.lstrip("*")
         value = operators.get(value) or value
@@ -75,9 +75,7 @@ def aicc(files: Mapping[str, str], summary: ModuleMetadata) -> Record:
     names = {path.lower(): path for path in files}
     source = files[summary.manifest_file]
     course, description = _course(source)
-    behavior = dict(
-        (k.strip().lower(), v.strip()) for k, v in re.findall(r"^([^=\r\n]+)=(.*)$", source, re.M)
-    )
+    behavior, _ = _course(source, "[course_behavior]")
     crs = dict(
         Course=project(
             course,
@@ -144,7 +142,8 @@ def aicc(files: Mapping[str, str], summary: ModuleMetadata) -> Record:
     structures = []
     children: dict[str, list[str]] = {}
     rules = {}
-    for row in cst:
+    original = _table(files[names[base + ".cst"]], preserve_header=True)
+    for index, row in enumerate(cst):
         member = row.get("member")
         raw = row.get("prerequisites") or None
         if member and row.get("attributes"):
@@ -157,7 +156,11 @@ def aicc(files: Mapping[str, str], summary: ModuleMetadata) -> Record:
                 member=member,
                 prerequisites=raw,
                 attributesRaw=row.get("attributes") or None,
-                additionalColumns={},
+                additionalColumns={
+                    k: v
+                    for k, v in (original[index] if index < len(original) else {}).items()
+                    if k.lower() not in ("block", "member", "prerequisites", "attributes")
+                },
             )
         )
         if member and (block := row.get("block")) and block.upper() != "ROOT":
@@ -198,15 +201,11 @@ def aicc(files: Mapping[str, str], summary: ModuleMetadata) -> Record:
         model = expression(identifier, raw) if raw else None
         if not unit["Mastery_Score"] and behavior.get("mastery_score"):
             unit["Mastery_Score"] = behavior["mastery_score"]
-        score = number(unit["Mastery_Score"])
-        maximum = number(unit["Max_Score"]) or 100
         unit.update(
             Descriptor=by_id.get(identifier) if identifier else None,
             Prerequisites=raw,
             completionCriteria=criteria,
-            masteryScoreNormalized=score / maximum
-            if score is not None
-            else score_value(behavior.get("mastery_score")),
+            masteryScoreNormalized=score_value(unit["Mastery_Score"]),
             maxTimeAllowedNormalized=duration(unit["Max_Time_Allowed"])
             if unit["Max_Time_Allowed"]
             else None,
@@ -235,8 +234,10 @@ def aicc(files: Mapping[str, str], summary: ModuleMetadata) -> Record:
             )
         units.append(unit)
     launch = summary.launch_url
-    if units and units[0]["web_launch"]:
-        launch += ("&" if "?" in launch else "?") + units[0]["web_launch"]
+    root = next((r for r in cst if r.get("block", "").upper() == "ROOT"), cst[0])
+    params = next((u["web_launch"] for u in units if u["System_ID"] == root.get("member")), None)
+    if params:
+        launch += ("&" if "?" in launch else "?") + params
     manifest = dict(
         course=crs,
         assignableUnits=units,

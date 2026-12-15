@@ -161,3 +161,45 @@ class FullResponseTest(TestCase):
             '{"10":0.6000,"2":"\\u001A","text":"\\\\u001a🧭"}',
             encode({"2": "\x1a", "10": Decimal("0.6000"), "text": "\\u001a🧭"}),
         )
+
+    def test_aicc_root_parameters_and_scores_follow_the_java_model(self):
+        import json
+        from elearnkit_parser import parse_package_json
+
+        files = {
+            "map.crs": "[Course]\nCourse_ID=map\nCourse_Title=Map",
+            "map.cst": "block,member\nROOT,TWO\nROOT,ONE",
+            "map.des": "system_id,title\nONE,North\nTWO,East",
+            "map.au": "system_id,file_name,web_launch,mastery_score,max_score\n"
+                      "ONE,a.html,a=1,1,1e-309\nTWO,b.html,b=2,0.5%,100",
+        }
+        manifest = json.loads(parse_package_json(files))["metadata"]["manifest"]
+        self.assertEqual("b.html?b=2", manifest["launchUrl"])
+        self.assertEqual([1, 0.5], [u["masteryScoreNormalized"] for u in manifest["assignableUnits"]])
+
+    def test_java_cmi5_lists_direct_units_first_and_groups_repeated_local_names(self):
+        import json
+        from elearnkit_parser import parse_package_json
+
+        source = """<courseStructure xmlns="https://w3id.org/xapi/profiles/cmi5/v1/CourseStructure.xsd">
+          <course id="course"><title><langstring>Course</langstring></title></course>
+          <block id="block"><au id="nested"><url>nested.html</url></au></block>
+          <au id="direct"><url>direct.html</url><contextTemplate>
+            <a:mode xmlns:a="urn:first">one</a:mode><b:mode xmlns:b="urn:second">two</b:mode>
+          </contextTemplate></au>
+        </courseStructure>"""
+        metadata = json.loads(parse_package_json({"cmi5.xml": source}))["metadata"]
+        self.assertEqual(["direct", "nested"], metadata["assignableUnitIds"])
+        self.assertEqual(["one", "two"], metadata["assignableUnitContextTemplates"]["direct"]["mode"])
+
+    def test_java_validation_uses_literal_legacy_references_and_skips_item_duplicates(self):
+        import json
+        from elearnkit_parser import parse_package_json
+
+        xml = FILES["imsmanifest.xml"].replace("info/lom.xml", "./other/../info/lom.xml").replace(
+            "</organization>", '<item identifier="sco" identifierref=" r "/></organization>'
+        )
+        result = json.loads(parse_package_json({**FILES, "imsmanifest.xml": xml}))
+        self.assertIsNone(result["metadata"]["manifest"]["metadata"]["lom"])
+        self.assertEqual(["SCORM12_MISSING_RESOURCE_REF"],
+                         [i["code"] for i in result["validation"]["errors"]])
