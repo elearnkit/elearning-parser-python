@@ -216,6 +216,23 @@ class PackageTest(unittest.TestCase):
                       source.replace("<metadata>", '<metadata xmlns:ns="http://www.adlnet.org/xsd/adlcp_v1p2">')):
             self.assertEqual(parse_package({"imsmanifest.xml": value}), ParseFailure("DETECTION"))
 
+    def test_resource_completion_scores(self):
+        resource = RESOURCE.replace(
+            "/>", "><metadata><adl:location>unit.xml</adl:location></metadata></resource>"
+        )
+        files = {"imsmanifest.xml": manifest(ITEM, resource, "2004")}
+        self.assertIsInstance(parse_package(files), ModuleMetadata)
+        for behavior in (
+            "<BEHAVIOR><thresholdscoreforcompletion>NaN</thresholdscoreforcompletion></BEHAVIOR>",
+            '<behavior thresholdScoreForCompletion="NaN"/>',
+        ):
+            files["unit.xml"] = (
+                f"<lom><technical><scormenginepackageproperties>{behavior}"
+                "</scormenginepackageproperties></technical></lom>"
+            )
+            self.assertEqual(parse_package(files), ParseFailure("PARSE"))
+            self.assertEqual(json.loads(parse_package_json(files))["error"], "PARSE")
+
     def test_repeated_completion_scores(self):
         def score(value):
             return f"<thresholdScoreForCompletion>{value}</thresholdScoreForCompletion>"

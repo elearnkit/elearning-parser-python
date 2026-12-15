@@ -196,6 +196,47 @@ def _diagnostics(
     return [Diagnostic(code, "ERROR", _MANIFEST) for code in sorted(errors)] + warnings
 
 
+def _valid_scores(root: Element) -> bool:
+    # Java validates every occurrence before retaining the last bound value.
+    for properties in root.iter():
+        if properties.tag.lower() != "scormenginepackageproperties":
+            continue
+        for behavior in properties:
+            if behavior.tag.lower() != "behavior":
+                continue
+            values = list(behavior.attrib.items())
+            values.extend((child.tag, child.text or "") for child in behavior)
+            for name, value in values:
+                if (name.lower() == "thresholdscoreforcompletion" and value.strip()
+                        and completion_score(value) is None):
+                    return False
+    return True
+
+
+def _valid_package_scores(root: Element, files: Mapping[str, str],
+                          course_path: str, course_lom: Element | None) -> bool:
+    if not _valid_scores(root):
+        return False
+    checked = set()
+    if course_lom is not None and course_path in files:
+        checked.add(course_path)
+        if not _valid_scores(course_lom):
+            return False
+    for metadata in root.iter("metadata"):
+        for child in metadata:
+            if child.tag.lower() != "location":
+                continue
+            path = posixpath.normpath((child.text or "").strip())
+            if (path in checked or path.startswith(("/", "../"))
+                    or not path.lower().endswith(".xml") or path not in files):
+                continue
+            checked.add(path)
+            external = external_xml(files[path])
+            if external is not None and not _valid_scores(external):
+                return False
+    return True
+
+
 def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     namespaces: set[str] = set()
     root = xml(files[_MANIFEST], namespaces)
@@ -233,16 +274,8 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         if lom is None:
             return ParseFailure("PARSE")
 
-    sources = [root]
-    if lom is not None and lom is not root.find("metadata/lom"):
-        sources.append(lom)
-    for source in sources:
-        for properties in source.iter("ScormEnginePackageProperties"):
-            # Java validates every occurrence before retaining the last bound value.
-            for node in properties.iterfind("behavior/thresholdScoreForCompletion"):
-                score = (node.text or "").strip()
-                if score and completion_score(score) is None:
-                    return ParseFailure("PARSE")
+    if not _valid_package_scores(root, files, location, lom):
+        return ParseFailure("PARSE")
 
     orgs = root.findall("organizations/organization")
     container = root.find("organizations")
