@@ -5,10 +5,10 @@ it. Read launch metadata and validation diagnostics from a directory, a ZIP,
 a binary stream or an in-memory mapping. The parser uses Python 3.11+ and the
 standard library. It never executes course content or uploads the package.
 
-## Install from source
+## Install
 
-The distribution name is `elearnkit-parser`. This development version has not
-been published. To install from a checkout in a virtual environment, run
+In a Python 3.11+ virtual environment, run `python -m pip install elearnkit-parser==0.1.0`.
+Alternatively, install from a checkout.
 
 ```sh
 git clone https://github.com/elearnkit/elearning-parser-python.git
