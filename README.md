@@ -148,8 +148,8 @@ python -m pip install -r ../elearning-parser-spec/requirements.txt
 ./scripts/check-parser-spec.sh ../elearning-parser-spec
 ```
 
-The shared runner checks 168 packages in both directory and ZIP form against
-draft 0.5.0-draft.1. All expected results belong to the specification repository.
+The shared runner checks 270 packages in both directory and ZIP form against
+draft 0.6.0-draft.1. All expected results belong to the specification repository.
 
 ## License
 

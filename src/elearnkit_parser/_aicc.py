@@ -108,9 +108,13 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
         member = root.get("member")
         if not member or member not in unit_ids or not all(ids):
             return ParseFailure("PARSE")
-        launch = units[ids.index(member)].get("file_name")
+        launch_unit = units[ids.index(member)]
+        launch = launch_unit.get("file_name")
         if not launch:
             return invalid(manifest, "AICC_MISSING_LAUNCH_URL")
+        params = launch_unit.get("web_launch")
+        if params and params.strip():
+            launch += ("&" if "?" in launch else "?") + params
         desc = next((row.get("description") for row in descriptions
                      if row.get("system_id") == member), None)
         rules = []
@@ -125,6 +129,7 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
         return ModuleMetadata(
             module_type="AICC", edition="AICC", manifest_file=manifest,
             identifier=identifier, title=title, description=desc or fallback or None,
+            xapi_enabled="xAPI.js" in files or "sendStatement.js" in files,
             launch_url=launch, multiple_launchable_units=len(ids) > 1,
             details=AiccDetails(ids, rules), version=course.get("version") or None,
         )

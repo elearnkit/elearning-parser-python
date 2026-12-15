@@ -167,8 +167,6 @@ def _diagnostics(
     referenced = set()
     for org in orgs:
         for item in org.iter("item"):
-            if identifier := item.get("identifier"):
-                ids[identifier] += 1
             if ref := item.get("identifierref"):
                 referenced.add(ref)
                 if ref not in resource_ids:

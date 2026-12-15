@@ -257,11 +257,11 @@ class PackageTest(unittest.TestCase):
             result = parse_package({"imsmanifest.xml": manifest(item, RESOURCE, "2004")})
             self.assertEqual(result.details.sequencing_level, "FULL")
 
-    def test_scorm_duplicate_items_and_blank_launch(self):
+    def test_scorm_duplicate_item_ids_only_report_blank_launch(self):
         items = ITEM + '<item identifier=" item_1 " identifierref="blank"/>'
         resources = RESOURCE + '<resource identifier="blank" adl:scormtype="sco" href=" "/>'
         result = parse_package({"imsmanifest.xml": manifest(items, resources)})
-        self.assertEqual(result.errors, ["DUPLICATE_IDENTIFIER", "SCORM12_MISSING_LAUNCH_URL"])
+        self.assertEqual(result.errors, ["SCORM12_MISSING_LAUNCH_URL"])
         self.assertEqual(result.launch_url, "map.html")
 
     def test_unsupported_scorm_values_do_not_enter_sparse_maps(self):

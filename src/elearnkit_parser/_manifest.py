@@ -130,6 +130,9 @@ class ManifestReader:
                     value = [self.read(c, field[1:]) for c in matches] or None
                 elif field == "text":
                     value = raw if raw is not None else default
+                elif field == "decimal" and raw:
+                    parsed = Decimal(raw)
+                    value = parsed if parsed.is_finite() else default
                 elif field == "bool":
                     if raw is not None:
                         value = raw.strip().lower() in ("true", "1")

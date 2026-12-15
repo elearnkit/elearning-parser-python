@@ -234,10 +234,6 @@ def aicc(files: Mapping[str, str], summary: ModuleMetadata) -> Record:
             )
         units.append(unit)
     launch = summary.launch_url
-    root = next((r for r in cst if r.get("block", "").upper() == "ROOT"), cst[0])
-    params = next((u["web_launch"] for u in units if u["System_ID"] == root.get("member")), None)
-    if params:
-        launch += ("&" if "?" in launch else "?") + params
     manifest = dict(
         course=crs,
         assignableUnits=units,
