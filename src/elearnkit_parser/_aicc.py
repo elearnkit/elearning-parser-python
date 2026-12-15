@@ -40,7 +40,7 @@ def _prerequisite(member: str, expression: str) -> AiccPrerequisite | None:
     expect_operand = True
     star = False
     for token in re.findall(r"[()!&|*]|[^\s()!&|*]+", expression):
-        op = symbols.get(token, token.upper())
+        op = symbols.get(token) or token.upper()
         if star and (op in precedence or token in {"(", ")", "*"}):
             return None
         if token == "(" or op == "NOT":
