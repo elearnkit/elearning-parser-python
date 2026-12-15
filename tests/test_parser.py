@@ -162,6 +162,19 @@ class PackageTest(unittest.TestCase):
             AiccPrerequisite("B", ["A", "NOT", "C", "A", "AND", "OR"], ["C"])
         ])
 
+    def test_aicc_keeps_unit_and_prerequisite_order_independent(self):
+        course = AICC | {
+            "city.au": "system_id,file_name\nC,c.html\nA,a.html\nB,b.html",
+            "city.cst": "block,member,prerequisites\nROOT,B,A\nsection,C,B",
+        }
+        result = parse_package(course)
+        self.assertEqual(result.launch_url, "b.html")
+        self.assertEqual(result.details.unit_ids, ["C", "A", "B"])
+        self.assertEqual(result.details.prerequisites, [
+            AiccPrerequisite("B", ["A"], []),
+            AiccPrerequisite("C", ["B"], []),
+        ])
+
     def test_aicc_invalid_expressions(self):
         for rule in ("A *B", "A |", "A AND OR B", "(A", "A)", "!", "**A", "A B", "A()"):
             with self.subTest(rule=rule):
