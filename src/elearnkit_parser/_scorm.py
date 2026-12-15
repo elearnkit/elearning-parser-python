@@ -238,9 +238,11 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         sources.append(lom)
     for source in sources:
         for properties in source.iter("ScormEnginePackageProperties"):
-            score = text(properties, "behavior/thresholdScoreForCompletion").strip()
-            if score and completion_score(score) is None:
-                return ParseFailure("PARSE")
+            # Java validates every occurrence before retaining the last bound value.
+            for node in properties.iterfind("behavior/thresholdScoreForCompletion"):
+                score = (node.text or "").strip()
+                if score and completion_score(score) is None:
+                    return ParseFailure("PARSE")
 
     orgs = root.findall("organizations/organization")
     container = root.find("organizations")

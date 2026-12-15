@@ -4,7 +4,7 @@ import unittest
 from elearnkit_parser import (
     AiccDetails, AiccPrerequisite, Cmi5Details, CompletionThreshold, Diagnostic,
     ModuleMetadata, ParseFailure, Scorm12Details, Scorm2004Details, TinCanDetails,
-    parse_package,
+    parse_package, parse_package_json,
 )
 
 
@@ -215,6 +215,27 @@ class PackageTest(unittest.TestCase):
         for value in (source.replace("urn:adl", "http://www.adlnet.org/xsd/adlcp_v1p3"),
                       source.replace("<metadata>", '<metadata xmlns:ns="http://www.adlnet.org/xsd/adlcp_v1p2">')):
             self.assertEqual(parse_package({"imsmanifest.xml": value}), ParseFailure("DETECTION"))
+
+    def test_repeated_completion_scores(self):
+        def score(value):
+            return f"<thresholdScoreForCompletion>{value}</thresholdScoreForCompletion>"
+
+        for separator in ("", "</behavior><behavior>"):
+            for first, last in [("0.1", "bad"), ("bad", "0.2"), ("0.1", "0.2"), ("0.1", "")]:
+                with self.subTest(separator=separator, first=first, last=last):
+                    lom = f"""<lom><technical><ScormEnginePackageProperties>
+                        <behavior>{score(first)}{separator}{score(last)}</behavior>
+                        </ScormEnginePackageProperties></technical></lom>"""
+                    files = {"imsmanifest.xml": manifest(ITEM, RESOURCE, "2004", lom)}
+                    full = json.loads(parse_package_json(files))
+                    if "bad" in (first, last):
+                        self.assertEqual(parse_package(files), ParseFailure("PARSE"))
+                        self.assertEqual(full["error"], "PARSE")
+                    else:
+                        metadata = full["metadata"]["manifest"]["metadata"]
+                        props = metadata["lom"]["technical"]["packageProperties"]
+                        value = props["behavior"]["thresholdScoreForCompletion"]
+                        self.assertEqual(value, 0.2 if last else None)
 
     def test_completion_threshold_defaults(self):
         for xml, expected in (
