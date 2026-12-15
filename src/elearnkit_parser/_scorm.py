@@ -119,7 +119,8 @@ def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
             weight = number(node.get("progressWeight"))
             body = text(node)
             measure = number(node.get("minProgressMeasure", body))
-            simple = bool(body) and not node.attrib
+            simple = bool(body) and not {"completedByMeasure", "minProgressMeasure",
+                                         "progressWeight"}.intersection(node.attrib)
             details.completion_thresholds[key] = CompletionThreshold(
                 completed_by_measure=_boolean(node, "completedByMeasure", simple),
                 min_progress_measure=measure if measure is not None else 1,

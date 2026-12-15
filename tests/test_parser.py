@@ -208,6 +208,8 @@ class PackageTest(unittest.TestCase):
             ("<completionThreshold/>", CompletionThreshold(False, 1, 1)),
             ('<completionThreshold progressWeight="0.5"/>', CompletionThreshold(False, 1, 0.5)),
             ('<completionThreshold minProgressMeasure="0"/>', CompletionThreshold(False, 0, 1)),
+            ('<completionThreshold xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+             'xsi:type="decimal">0.7</completionThreshold>', CompletionThreshold(True, 0.7, 1)),
             ("<completionThreshold>0.4</completionThreshold>", CompletionThreshold(True, 0.4, 1)),
         ):
             with self.subTest(xml=xml):

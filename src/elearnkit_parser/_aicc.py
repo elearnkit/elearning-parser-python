@@ -98,10 +98,11 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
         if not (identifier := course.get("course_id")) or not structure:
             return ParseFailure("PARSE")
         ids = [row.get("system_id", "") for row in units]
+        unit_ids = set(ids)
         root = next((row for row in structure if row.get("block", "").upper() == "ROOT"),
                     structure[0])
         member = root.get("member")
-        if not member or member not in ids or not all(ids):
+        if not member or member not in unit_ids or not all(ids):
             return ParseFailure("PARSE")
         launch = units[ids.index(member)].get("file_name")
         if not launch:
@@ -111,7 +112,7 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
         rules = []
         for row in structure:
             if expression := row.get("prerequisites"):
-                if row.get("member") not in ids:
+                if row.get("member") not in unit_ids:
                     return ParseFailure("PARSE")
                 rule = _prerequisite(row["member"], expression)
                 if rule is None:
