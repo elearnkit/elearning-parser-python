@@ -238,3 +238,14 @@ class FullResponseTest(TestCase):
         record = parse_package_json(files)
         self.assertIn('"ast":{"children":[{"children":[', record)
         self.assertTrue(record.endswith('"warnings":[]}}'))
+
+    def test_lom_repair_respects_comments_and_processing_instructions(self):
+        import json
+        from elearnkit_parser import parse_package_json
+
+        lom = ("<lom><!-- <![CDATA[ --><?legacy <![CDATA[ ?><general><description>"
+               "<string>A & B <![CDATA[<!-- & <?]]></string></description></general></lom>")
+        files = {**FILES, "info/lom.xml": lom}
+        metadata = json.loads(parse_package_json(files))["metadata"]["manifest"]["metadata"]
+        strings = metadata["lom"]["general"]["description"]["langStrings"]
+        self.assertEqual("A & B <!-- & <?", strings[0]["value"])

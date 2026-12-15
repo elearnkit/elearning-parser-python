@@ -53,20 +53,23 @@ def external_xml(source: str) -> ET.Element | None:
     root = xml(source)
     if root is not None or "&" not in source:
         return root
-    # Scan each span once. An unmatched CDATA opener cannot be repaired.
+    # Skip each literal span in one pass. Delimiters inside it are ordinary text.
+    closers = {"<!--": "-->", "<?": "?>", "<![CDATA[": "]]>"}
+    opener = re.compile(r"<!--|<\?|<!\[CDATA\[")
     chunks = []
     offset = 0
     while True:
-        start = source.find("<![CDATA[", offset)
-        end = len(source) if start < 0 else start
+        match = opener.search(source, offset)
+        end = match.start() if match else len(source)
         chunks.append(re.sub(r"&(?!#?[a-zA-Z0-9]+;)", "&amp;", source[offset:end]))
-        if start < 0:
+        if not match:
             return xml("".join(chunks))
-        close = source.find("]]>", start + 9)
+        delimiter = closers[match[0]]
+        close = source.find(delimiter, match.end())
         if close < 0:
             return None
-        offset = close + 3
-        chunks.append(source[start:offset])
+        offset = close + len(delimiter)
+        chunks.append(source[end:offset])
 
 
 def xml(source: str, root_namespaces: set[str] | None = None) -> ET.Element | None:
