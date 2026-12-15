@@ -16,11 +16,38 @@ def _escape(value: str) -> str:
 
 
 def encode(value: Any) -> str:
-    if isinstance(value, dict):
-        keys = sorted(value, key=lambda k: k.encode("utf-16-be"))
-        return "{" + ",".join(_escape(k) + ":" + encode(value[k]) for k in keys) + "}"
-    if isinstance(value, list):
-        return "[" + ",".join(map(encode, value)) + "]"
+    """Write nested AICC expressions without recursive calls for every AST node."""
+    output: list[str] = []
+    stack: list[tuple[Any] | str] = [(value,)]
+    while stack:
+        token = stack.pop()
+        if isinstance(token, str):
+            output.append(token)
+            continue
+        current = token[0]
+        if isinstance(current, dict):
+            output.append("{")
+            stack.append("}")
+            keys = sorted(current, key=lambda k: k.encode("utf-16-be"))
+            for i in reversed(range(len(keys))):
+                key = keys[i]
+                stack.append((current[key],))
+                stack.append(_escape(key) + ":")
+                if i:
+                    stack.append(",")
+        elif isinstance(current, list):
+            output.append("[")
+            stack.append("]")
+            for i in reversed(range(len(current))):
+                stack.append((current[i],))
+                if i:
+                    stack.append(",")
+        else:
+            output.append(_scalar(current))
+    return "".join(output)
+
+
+def _scalar(value: Any) -> str:
     if isinstance(value, str):
         return _escape(value)
     if isinstance(value, Decimal):

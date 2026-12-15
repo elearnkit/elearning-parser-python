@@ -171,10 +171,10 @@ class FullResponseTest(TestCase):
             "map.cst": "block,member\nROOT,TWO\nROOT,ONE",
             "map.des": "system_id,title\nONE,North\nTWO,East",
             "map.au": "system_id,file_name,web_launch,mastery_score,max_score\n"
-                      "ONE,a.html,a=1,1,1e-309\nTWO,b.html,b=2,0.5%,100",
+                      "ONE,a.html,a=1,1,1e-309\nTWO,b.html#section,b=2,0.5%,100",
         }
         manifest = json.loads(parse_package_json(files))["metadata"]["manifest"]
-        self.assertEqual("b.html?b=2", manifest["launchUrl"])
+        self.assertEqual("b.html#section?b=2", manifest["launchUrl"])
         self.assertEqual([1, 0.5], [u["masteryScoreNormalized"] for u in manifest["assignableUnits"]])
 
     def test_java_cmi5_lists_direct_units_first_and_groups_repeated_local_names(self):
@@ -203,3 +203,38 @@ class FullResponseTest(TestCase):
         self.assertIsNone(result["metadata"]["manifest"]["metadata"]["lom"])
         self.assertEqual(["SCORM12_MISSING_RESOURCE_REF"],
                          [i["code"] for i in result["validation"]["errors"]])
+
+    def test_last_threshold_supplies_both_summary_and_full_completion_values(self):
+        import json
+        from elearnkit_parser import parse_package_json
+
+        xml = FILES["imsmanifest.xml"].replace("1.2</schemaversion>", "2004 4th Edition</schemaversion>")
+        xml = xml.replace('identifierref="r"/>', 'identifierref="r">'
+                          '<completionThreshold progressWeight="0.2" minProgressMeasure="0.1"/>'
+                          '<completionThreshold progressWeight="0.7" minProgressMeasure="0.9"/>'
+                          '</item>')
+        files = {"imsmanifest.xml": xml}
+        summary = parse_package(files).to_dict()["details"]["completionThresholds"]
+        metadata = json.loads(parse_package_json(files))["metadata"]
+        self.assertEqual(0.7, summary["sco"]["progressWeight"])
+        self.assertEqual(0.9, summary["sco"]["minProgressMeasure"])
+        self.assertEqual(summary, metadata["completionThresholds"])
+
+    def test_unclosed_cdata_cannot_be_repaired(self):
+        from elearnkit_parser import parse_package_json
+
+        files = {**FILES, "info/lom.xml": "<lom>one & two" + "<![CDATA[" * 10000}
+        self.assertEqual('{"error":"PARSE","validation":null}', parse_package_json(files))
+
+    def test_deep_prerequisite_tree_serializes_without_recursive_calls(self):
+        from elearnkit_parser import parse_package_json
+
+        files = {
+            "course.crs": "[Course]\nCourse_ID=map\nCourse_Title=Map",
+            "course.cst": "block,member,prerequisites\nROOT,A,\nROOT,B," + "!" * 10000 + "A",
+            "course.des": "system_id,title\nA,North\nB,East",
+            "course.au": "system_id,file_name\nA,a.html\nB,b.html",
+        }
+        record = parse_package_json(files)
+        self.assertIn('"ast":{"children":[{"children":[', record)
+        self.assertTrue(record.endswith('"warnings":[]}}'))

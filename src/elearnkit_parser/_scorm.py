@@ -129,7 +129,8 @@ def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
     for item in org.iter("item"):
         if not (key := item.get("identifier")):
             continue
-        if (node := item.find("completionThreshold")) is not None:
+        if thresholds := item.findall("completionThreshold"):
+            node = thresholds[-1]
             weight = number(node.get("progressWeight"))
             body = text(node)
             minimum = measure(node.get("minProgressMeasure", body or "1"))

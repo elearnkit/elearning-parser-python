@@ -51,10 +51,22 @@ def local(tag: str) -> str:
 def external_xml(source: str) -> ET.Element | None:
     # Legacy LOM writers sometimes leave a bare ampersand in a vCard or URL.
     root = xml(source)
-    if root is None and "&" in source:
-        return xml(re.sub(r"<!\[CDATA\[.*?\]\]>|&(?!#?[a-zA-Z0-9]+;)",
-                          lambda m: "&amp;" if m[0] == "&" else m[0], source, flags=re.S))
-    return root
+    if root is not None or "&" not in source:
+        return root
+    # Scan each span once. An unmatched CDATA opener cannot be repaired.
+    chunks = []
+    offset = 0
+    while True:
+        start = source.find("<![CDATA[", offset)
+        end = len(source) if start < 0 else start
+        chunks.append(re.sub(r"&(?!#?[a-zA-Z0-9]+;)", "&amp;", source[offset:end]))
+        if start < 0:
+            return xml("".join(chunks))
+        close = source.find("]]>", start + 9)
+        if close < 0:
+            return None
+        offset = close + 3
+        chunks.append(source[start:offset])
 
 
 def xml(source: str, root_namespaces: set[str] | None = None) -> ET.Element | None:
