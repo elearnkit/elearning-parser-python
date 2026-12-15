@@ -1,0 +1,229 @@
+"""SCORM metadata and sequencing adapted from eLearnKit TypeScript (see NOTICE)."""
+
+import math
+import posixpath
+import re
+from collections import Counter
+from collections.abc import Mapping
+from xml.etree.ElementTree import Element
+
+from ._xml import number, text, xml
+from .models import (
+    CompletionThreshold, Diagnostic, ModuleMetadata, ParseFailure, ParseResult,
+    Scorm12Details, Scorm2004Details, SequencingLevel, invalid,
+)
+
+_TIMEOUTS = {"exit,message", "exit,no message", "continue,message", "continue,no message"}
+_ROLLUP = {"satisfied", "notSatisfied", "completed", "incomplete"}
+_NAVIGATION = {"continue", "previous", "exit", "exitAll", "abandon", "abandonAll", "suspendAll"}
+_MANIFEST = "imsmanifest.xml"
+_DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?")
+
+
+def _seconds(value: str) -> float:
+    match = _DURATION.fullmatch(value)
+    if not match:
+        return 0
+    days, hours, minutes, seconds = map(float, match.groups("0"))
+    total = days * 86400 + hours * 3600 + minutes * 60 + seconds
+    return total if math.isfinite(total) else 0
+
+
+def _boolean(node: Element, name: str, default: bool = False) -> bool:
+    value = node.get(name)
+    return value.strip() in {"true", "1"} if value is not None else default
+
+
+def _sequencing(root: Element, sco_count: int) -> SequencingLevel:
+    minimal = False
+    for rules in root.iter("sequencing"):
+        for node in rules:
+            a = node.attrib
+            if node.tag == "limitConditions":
+                if ((number(a.get("attemptLimit")) or 0) > 0 or a.get("beginTimeLimit")
+                        or a.get("endTimeLimit") or any(_seconds(v) > 0 for v in a.values())):
+                    return "FULL"
+            elif node.tag == "controlMode":
+                defaults = ("choice", "choiceExit", "useCurrentAttemptObjectiveInfo",
+                            "useCurrentAttemptProgressInfo")
+                if _boolean(node, "forwardOnly") or not all(_boolean(node, k, True) for k in defaults):
+                    return "FULL"
+                minimal = True
+            elif node.tag == "deliveryControls":
+                completion = _boolean(node, "completionSetByContent")
+                objective = _boolean(node, "objectiveSetByContent")
+                if not _boolean(node, "tracked", True) or completion != objective:
+                    return "FULL"
+                minimal = True
+            elif node.tag == "randomizationControls":
+                timing = (a.get("selectionTiming"), a.get("randomizationTiming"))
+                if ((number(a.get("selectCount")) or 0) > 0 or _boolean(node, "reorderChildren")
+                        or any(value and value != "never" for value in timing)):
+                    return "FULL"
+            else:
+                return "FULL"
+    if sco_count > 1:
+        return "MULTI"
+    return "MINIMAL" if minimal else "NONE"
+
+
+def _is_sco(resource: Element | None) -> bool:
+    return resource is not None and resource.get(
+        "scormType", resource.get("scormtype", "")
+    ).lower() == "sco"
+
+
+def _launch(parent: Element, resources: dict[str, Element]) -> str | None:
+    # Search each sibling list for direct launches before descending in order.
+    items = parent.findall("item")
+    for item in items:
+        resource = resources.get(item.get("identifierref", ""))
+        if resource is not None and (url := resource.get("href", "").strip()):
+            return url
+    for item in items:
+        if url := _launch(item, resources):
+            return url
+    return None
+
+
+def _localized(lom: Element | None, field: str) -> str:
+    if lom is None:
+        return ""
+    for entry in lom.findall(f"general/{field}/*"):
+        if entry.tag in {"langstring", "string"}:
+            return text(entry)
+    return ""
+
+
+def _details12(org: Element) -> Scorm12Details:
+    details = Scorm12Details()
+    for item in org.iter("item"):
+        if not (key := item.get("identifier")):
+            continue
+        if (score := number(text(item, "masteryscore"))) is not None and 0 <= score <= 100:
+            details.mastery_scores[key] = score
+        if rule := text(item, "prerequisites"):
+            details.prerequisites[key] = rule
+        action = text(item, "timelimitaction") or text(item, "timeLimitAction")
+        if action in _TIMEOUTS:
+            details.time_limit_actions[key] = action
+    return details
+
+
+def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
+    details = Scorm2004Details(level)
+    for item in org.iter("item"):
+        if not (key := item.get("identifier")):
+            continue
+        if (node := item.find("completionThreshold")) is not None:
+            weight = number(node.get("progressWeight"))
+            body = text(node)
+            measure = number(node.get("minProgressMeasure", body))
+            simple = bool(body) and not {"completedByMeasure", "minProgressMeasure",
+                                         "progressWeight"}.intersection(node.attrib)
+            details.completion_thresholds[key] = CompletionThreshold(
+                completed_by_measure=_boolean(node, "completedByMeasure", simple),
+                min_progress_measure=measure if measure is not None else 1,
+                progress_weight=weight if weight is not None else 1,
+            )
+        objective = item.find("sequencing/objectives/primaryObjective")
+        if objective is not None and (identifier := objective.get("objectiveID")):
+            details.primary_objectives[key] = identifier
+        actions = item.findall("sequencing/rollupRules/rollupRule/rollupAction")
+        if values := [a for action in actions if (a := action.get("action", "")) in _ROLLUP]:
+            details.rollup_actions[key] = values
+        controls = item.findall("presentation/navigationInterface/hideLMSUI")
+        if hidden := [value for node in controls if (value := text(node)) in _NAVIGATION]:
+            details.hidden_navigation[key] = hidden
+    return details
+
+
+def _diagnostics(
+    root: Element,
+    orgs: list[Element],
+    resources: list[Element],
+    resource_ids: set[str],
+    prefix: str,
+    invalid_default: bool,
+) -> list[Diagnostic]:
+    # Validate references across all organizations, including unselected ones.
+    errors = [prefix + "_INVALID_DEFAULT_ORG"] if invalid_default else []
+    ids = Counter(x.get("identifier") for x in [root, *orgs, *resources] if x.get("identifier"))
+    referenced = set()
+    for org in orgs:
+        for item in org.iter("item"):
+            if identifier := item.get("identifier"):
+                ids[identifier] += 1
+            if ref := item.get("identifierref"):
+                referenced.add(ref)
+                if ref not in resource_ids:
+                    errors.append(prefix + "_MISSING_RESOURCE_REF")
+    errors.extend("DUPLICATE_IDENTIFIER" for count in ids.values() if count > 1)
+    warnings = []
+    for resource in resources:
+        if resource.get("identifier") not in referenced:
+            warnings.append(Diagnostic("ORPHANED_RESOURCE", "WARNING", _MANIFEST))
+        if _is_sco(resource) and not resource.get("href", "").strip():
+            errors.append(prefix + "_MISSING_LAUNCH_URL")
+    return [Diagnostic(code, "ERROR", _MANIFEST) for code in sorted(errors)] + warnings
+
+
+def parse_scorm(files: Mapping[str, str]) -> ParseResult:
+    namespaces: set[str] = set()
+    root = xml(files[_MANIFEST], namespaces)
+    if root is None or root.tag != "manifest":
+        return ParseFailure("DETECTION")
+    version = text(root, "metadata/schemaversion")
+    legacy = bool(re.match(r"1\.2\b", version))
+    second_edition = not version and "http://www.adlnet.org/xsd/adlcp_v1p2" in namespaces
+    if not legacy and not second_edition and not re.match(r"(2004|(?:CAM +)?1\.3)\b", version, re.I):
+        return ParseFailure("DETECTION")
+    # Keep the authored course ID in public metadata while normalizing ID lookups.
+    manifest_identifier = root.get("identifier", "")
+    if not manifest_identifier.strip():
+        return ParseFailure("PARSE")
+    for node in root.iter():
+        for key in ("identifier", "identifierref", "default"):
+            if key in node.attrib:
+                node.attrib[key] = node.attrib[key].strip()
+    prefix = "SCORM12" if legacy else "SCORM2004"
+    lom = root.find("metadata/lom")
+    location = posixpath.normpath(text(root, "metadata/location"))
+    if (not location.startswith(("/", "../")) and location.lower().endswith(".xml")
+            and location in files):
+        lom = xml(files[location])
+        if lom is None:
+            return ParseFailure("PARSE")
+
+    orgs = root.findall("organizations/organization")
+    container = root.find("organizations")
+    default = container.get("default") if container is not None else None
+    selected = next((o for o in orgs if o.get("identifier") == default), None)
+    org = selected if selected is not None else orgs[0] if orgs else None
+    if not legacy and default and org is not None and not org.get("identifier"):
+        return ParseFailure("PARSE")
+    title = text(org, "title") or _localized(lom, "title")
+    if not title:
+        return invalid(_MANIFEST, prefix + "_MISSING_TITLE")
+
+    resources = root.findall("resources/resource")
+    by_id = {r.attrib["identifier"]: r for r in resources if r.get("identifier")}
+    if org is None or not (launch := _launch(org, by_id)):
+        return invalid(_MANIFEST, prefix + "_MISSING_LAUNCH_URL")
+    sco_count = sum(_is_sco(r) for r in resources)
+    launch_count = sco_count if legacy else sum(
+        _is_sco(by_id.get(item.get("identifierref", ""))) for item in org.iter("item")
+    )
+    edition = "4TH" if "4th" in version.lower() else "3RD" if "3rd" in version.lower() else "2ND"
+    return ModuleMetadata(
+        module_type="SCORM_12" if legacy else "SCORM_2004",
+        edition="SCORM_12" if legacy else f"SCORM_2004_{edition}_EDITION",
+        manifest_file=_MANIFEST, identifier=manifest_identifier, title=title,
+        description=_localized(lom, "description") or None, launch_url=launch,
+        version=root.get("version"), duration_seconds=_seconds(text(lom, "technical/duration/duration")),
+        xapi_enabled="xAPI.js" in files or "sendStatement.js" in files,
+        multiple_launchable_units=launch_count > 1,
+        diagnostics=_diagnostics(root, orgs, resources, set(by_id), prefix,
+                                 bool(default) and selected is None),
+        details=_details12(org) if legacy else _details2004(org, _sequencing(root, sco_count)),
+    )

@@ -1,0 +1,7 @@
+eLearning Parser for Python
+Copyright 2026 eLearnKit contributors
+
+Format detection, metadata extraction, sequencing classification, diagnostics
+and prerequisite parsing are adapted for Python from the Apache-2.0 licensed
+eLearnKit TypeScript parser, with Python-specific models and input handling.
+https://github.com/elearnkit/elearning-parser-typescript/tree/d60c277fd8a5d877b5b9beae0d252c2611a55391/src
