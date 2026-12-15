@@ -8,7 +8,7 @@ from urllib.parse import unquote
 from xml.etree.ElementTree import Element
 
 from ._bindings import MODELS
-from ._scorm import _seconds, measure
+from ._scorm import _seconds, completion_score, measure
 from ._xml import external_xml, local, number
 
 Record = dict[str, Any]
@@ -130,9 +130,8 @@ class ManifestReader:
                     value = [self.read(c, field[1:]) for c in matches] or None
                 elif field == "text":
                     value = raw if raw is not None else default
-                elif field == "decimal" and raw:
-                    parsed = Decimal(raw)
-                    value = parsed if parsed.is_finite() else default
+                elif field == "decimal":
+                    value = completion_score(raw) if raw else default
                 elif field == "bool":
                     if raw is not None:
                         value = raw.strip().lower() in ("true", "1")

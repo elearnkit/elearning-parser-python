@@ -112,6 +112,7 @@ def parse_aicc(files: Mapping[str, str]) -> ParseResult | None:
         launch = launch_unit.get("file_name")
         if not launch:
             return invalid(manifest, "AICC_MISSING_LAUNCH_URL")
+        # Java appends web_launch after the entire file name, including any fragment.
         params = launch_unit.get("web_launch")
         if params and params.strip():
             launch += ("&" if "?" in launch else "?") + params

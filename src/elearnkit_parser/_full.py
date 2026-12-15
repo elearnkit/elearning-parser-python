@@ -227,6 +227,7 @@ def read_manifest(reader: ManifestReader, root: Element, edition: str) -> Record
     if edition == "12" and root.get("base"):
         manifest["base"] = root.get("base")
     if edition == "2004":
+        # Java binds ordinary prefix-named attributes here, ignoring xmlns declarations.
         for prefix in ("adlcp", "adlnav", "adlseq", "imsss"):
             if prefix in root.attrib:
                 manifest["xmlns:" + prefix] = root.attrib[prefix]

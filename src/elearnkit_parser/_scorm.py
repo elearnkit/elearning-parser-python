@@ -14,6 +14,21 @@ from .models import (
     Scorm12Details, Scorm2004Details, SequencingLevel, invalid,
 )
 
+
+def completion_score(raw: str) -> Decimal | None:
+    """Preserve authored scale within the signed 32-bit decimal scale range."""
+    text = raw.strip()
+    if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", text):
+        return None
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        return None
+    if not -2147483648 <= -value.as_tuple().exponent <= 2147483647:
+        return None
+    return value.copy_abs() if value.is_zero() else value
+
+
 _TIMEOUTS = {"exit,message", "exit,no message", "continue,message", "continue,no message"}
 _ROLLUP = {"satisfied", "notSatisfied", "completed", "incomplete"}
 _NAVIGATION = {"continue", "previous", "exit", "exitAll", "abandon", "abandonAll", "suspendAll"}
@@ -217,6 +232,15 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         lom = external_xml(files[location])
         if lom is None:
             return ParseFailure("PARSE")
+
+    sources = [root]
+    if lom is not None and lom is not root.find("metadata/lom"):
+        sources.append(lom)
+    for source in sources:
+        for properties in source.iter("ScormEnginePackageProperties"):
+            score = text(properties, "behavior/thresholdScoreForCompletion").strip()
+            if score and completion_score(score) is None:
+                return ParseFailure("PARSE")
 
     orgs = root.findall("organizations/organization")
     container = root.find("organizations")
