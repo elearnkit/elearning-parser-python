@@ -195,16 +195,19 @@ class PackageTest(unittest.TestCase):
                 self.assertFalse(result.multiple_launchable_units)
                 self.assertEqual(result.diagnostics, [])
 
-    def test_trim_identifier_and_reference_whitespace(self):
+    def test_legacy_identifier_and_reference_whitespace(self):
         item = '<item identifier=" one  " identifierref=" map "><masteryscore>75</masteryscore></item>'
         resource = RESOURCE.replace('"map"', '"   map  "')
         source = manifest(item, resource).replace('default="main"', 'default=" main"')
         source = source.replace('identifier="lesson"', 'identifier="  lesson  "')
         result = parse_package({"imsmanifest.xml": source})
+        self.assertEqual(result.errors, ["SCORM12_MISSING_LAUNCH_URL"])
+        source = source.replace('identifierref=" map "', 'identifierref="   map  "')
+        result = parse_package({"imsmanifest.xml": source})
         self.assertEqual(result.identifier, "  lesson  ")
-        self.assertEqual(result.details.mastery_scores, {"one": 75})
+        self.assertEqual(result.details.mastery_scores, {" one  ": 75})
         self.assertEqual(result.launch_url, "map.html")
-        self.assertEqual(result.diagnostics, [])
+        self.assertEqual([d.code for d in result.diagnostics], ["SCORM12_INVALID_DEFAULT_ORG"])
 
     def test_cam_and_unambiguous_root_namespace(self):
         source = manifest(ITEM, RESOURCE).replace("<schemaversion>1.2</schemaversion>", "")

@@ -60,7 +60,7 @@ def scorm_issues(root: Element, legacy: bool) -> list[Issue]:
     prefix = "SCORM12_" if legacy else "SCORM2004_"
     orgs = root.findall("organizations/organization")
     resources = root.findall("resources/resource")
-    references = {i.get("identifierref") for i in root.iter("item")}
+    references = {i.get("identifierref") for org in orgs for i in org.iter("item")}
     identifiers = {r.get("identifier") for r in resources}
     issues = []
     paths: dict[str, list[str]] = defaultdict(list)

@@ -118,6 +118,10 @@ class ManifestReader:
             if name == "appearance" and "appearence" in children:
                 name = "appearence"
             matches = children.get(name, [])
+            if kind in ("objectives", "objective") and name in (
+                "primaryobjective", "objective", "mapinfo", "minnormalizedmeasure"
+            ):
+                matches = [c for c in matches if c.tag == MODELS[kind][key][0]]
             child = matches[-1] if matches else None
             raw = attributes.get(name)
             if name == "#":

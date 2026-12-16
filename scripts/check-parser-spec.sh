@@ -6,6 +6,9 @@ if [[ $# -ne 1 ]]; then
 fi
 spec=$(cd "$1" && pwd)
 cd "$(dirname "$0")/.."
+if [[ -f "$spec/bindings/elements.py" ]]; then
+  python3 "$spec/bindings/elements.py" python | diff -u src/elearnkit_parser/_elements.py -
+fi
 if [[ -f "$spec/bindings/generate.py" ]]; then
   python3 "$spec/bindings/generate.py" python | diff -u src/elearnkit_parser/_bindings.py -
 fi

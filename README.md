@@ -8,13 +8,17 @@ standard library. It never executes course content or uploads the package.
 ## Install
 
 Use Python 3.11 or later. Install the tested wheel from the
-[0.1.0 release](https://github.com/elearnkit/elearning-parser-python/releases/tag/v0.1.0).
+[0.1.1 release](https://github.com/elearnkit/elearning-parser-python/releases/tag/v0.1.1).
 The parser uses the standard library at runtime.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.0/elearnkit_parser-0.1.0-py3-none-any.whl#sha256=2b9efac0fa5ba4ea54a78da42427e52c5470f25d18d84398cf8a2d78f085cf59
+base=https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.1
+curl -fsSLO "$base/elearnkit_parser-0.1.1-py3-none-any.whl"
+curl -fsSLO "$base/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS
+python -m pip install ./elearnkit_parser-0.1.1-py3-none-any.whl
 ```
 
 Alternatively, install from a checkout.
@@ -136,20 +140,20 @@ Directory errors can include the absolute package path in a validation message.
 
 Run these commands from the repository root. The native tests use the standard
 library. The shared runner needs its own dependencies from the
-[pinned parser specification](https://github.com/elearnkit/elearning-parser-spec/tree/d986710f31adb811cba50cc4dbd5ad81e8c6c855).
+[pinned parser specification](https://github.com/elearnkit/elearning-parser-spec/tree/95b67a78ee5baed218a00afacbc0ac3165858c53).
 
 ```sh
 PYTHONPATH=src python3 -W error -m unittest discover -s tests
 git clone https://github.com/elearnkit/elearning-parser-spec.git ../elearning-parser-spec
-git -C ../elearning-parser-spec checkout --detach d986710f31adb811cba50cc4dbd5ad81e8c6c855
+git -C ../elearning-parser-spec checkout --detach 95b67a78ee5baed218a00afacbc0ac3165858c53
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r ../elearning-parser-spec/requirements.txt
 ./scripts/check-parser-spec.sh ../elearning-parser-spec
 ```
 
-The shared runner checks 277 packages in both directory and ZIP form against
-draft 0.6.0-draft.1. All expected results belong to the specification repository.
+The shared runner checks 378 packages in both directory and ZIP form against
+draft 0.6.0-draft.5. All expected results belong to the specification repository.
 
 ## License
 
