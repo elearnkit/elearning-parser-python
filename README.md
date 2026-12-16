@@ -7,26 +7,10 @@ standard library. It never executes course content or uploads the package.
 
 ## Install
 
-Use Python 3.11 or later. Install the tested wheel from the
-[0.1.1 release](https://github.com/elearnkit/elearning-parser-python/releases/tag/v0.1.1).
+Use Python 3.11 or later. Follow the
+[installation guide](https://github.com/elearnkit/elearning-parser-python/blob/v0.1.1/INSTALL.md)
+to install the 0.1.1 wheel from GitHub with a pinned SHA-256 checksum.
 The parser uses the standard library at runtime.
-
-```sh
-python3 -m venv .venv &&
-. .venv/bin/activate &&
-base=https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.1 &&
-wheel=elearnkit_parser-0.1.1-py3-none-any.whl &&
-curl -fsSLO "$base/$wheel" &&
-curl -fsSLO "$base/SHA256SUMS" &&
-python -c '
-import hashlib, pathlib, sys
-wheel = pathlib.Path(sys.argv[1])
-digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-if f"{digest}  {wheel.name}" not in pathlib.Path("SHA256SUMS").read_text().splitlines():
-    sys.exit("Missing or incorrect wheel checksum")
-' "$wheel" &&
-python -m pip install "./$wheel"
-```
 
 Alternatively, install from a checkout.
 
