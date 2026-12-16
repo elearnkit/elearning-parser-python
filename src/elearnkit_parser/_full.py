@@ -6,6 +6,7 @@ from decimal import Decimal
 from xml.etree.ElementTree import Element
 
 from ._manifest import ManifestReader, Record
+from ._scorm import normalize_2004_ids
 from ._validation import fatal, scorm_issues, validation
 from ._wire import encode
 from ._xml import xml
@@ -250,10 +251,7 @@ def scorm(reader: ManifestReader, root: Element, summary: ModuleMetadata) -> Rec
     edition = "12" if legacy else "2004"
     manifest = read_manifest(reader, root, edition)
     if not legacy:
-        for node in root.iter():
-            for attr in ("identifier", "identifierref", "default"):
-                if attr in node.attrib:
-                    node.attrib[attr] = node.attrib[attr].strip()
+        normalize_2004_ids(root)
     orgs = manifest["organizations"]["organizationList"]
     default = manifest["organizations"]["default"]
     selected = next((o for o in orgs if o["identifier"] == default), orgs[0])

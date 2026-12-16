@@ -237,6 +237,16 @@ def _valid_package_scores(root: Element, files: Mapping[str, str],
     return True
 
 
+def normalize_2004_ids(root: Element) -> None:
+    """Collapse whitespace for child lookups and retain the literal manifest ID."""
+    for node in root.iter():
+        if node is root:
+            continue
+        for key in ("identifier", "identifierref", "default"):
+            if key in node.attrib:
+                node.attrib[key] = node.attrib[key].strip()
+
+
 def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     namespaces: set[str] = set()
     root = xml(files[_MANIFEST], namespaces)
@@ -251,6 +261,10 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
                 if re.match(r"(1\.2|2004|(?:CAM +)?1\.3)\b", candidate, re.I):
                     version = candidate
                     break
+    versions = [text(child) for child in root.findall("metadata/*")
+                if child.tag.lower() == "schemaversion"]
+    if not version and versions:
+        version = "2004" if any(uri.endswith(("adlcp_v1p2", "adlcp_v1p3")) for uri in namespaces) else "1.2"
     legacy = bool(re.match(r"1\.2\b", version))
     second_edition = not version and "http://www.adlnet.org/xsd/adlcp_v1p2" in namespaces
     if not legacy and not second_edition and not re.match(r"(2004|(?:CAM +)?1\.3)\b", version, re.I):
@@ -261,19 +275,20 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     manifest_identifier = root.get("identifier", "")
     if not manifest_identifier.strip():
         return ParseFailure("PARSE")
-    for node in root.iter():
-        for key in ("identifier", "identifierref", "default"):
-            if key in node.attrib:
-                node.attrib[key] = node.attrib[key].strip()
+    if not legacy:
+        normalize_2004_ids(root)
     prefix = "SCORM12" if legacy else "SCORM2004"
     lom = root.find("metadata/lom")
-    location = posixpath.normpath(text(root, "metadata/location"))
+    location = posixpath.normpath(root.findtext("metadata/location") or "")
     if (not location.startswith(("/", "../")) and location.lower().endswith(".xml")
             and location in files):
         lom = external_xml(files[location])
         if lom is None:
             return ParseFailure("PARSE")
 
+    course_duration = text(lom, "technical/duration/duration")
+    if course_duration.startswith("-") and (":" in course_duration or course_duration.startswith(("-P", "-p"))):
+        return ParseFailure("PARSE")
     if not _valid_package_scores(root, files, location, lom):
         return ParseFailure("PARSE")
 
@@ -304,13 +319,15 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     launch_count = sco_count if legacy else sum(
         _is_sco(by_id.get(item.get("identifierref", ""))) for item in org.iter("item")
     )
-    edition = "4TH" if "4th" in version.lower() else "3RD" if "3rd" in version.lower() else "2ND"
+    bound = (versions[-1] if versions else "") or version
+    edition = "4TH" if "4th" in bound.lower() else "3RD" if "3rd" in bound.lower() else "2ND"
+    edition_name = "SCORM_2004" if bound.startswith("1.2") else f"SCORM_2004_{edition}_EDITION"
     return ModuleMetadata(
         module_type="SCORM_12" if legacy else "SCORM_2004",
-        edition="SCORM_12" if legacy else f"SCORM_2004_{edition}_EDITION",
+        edition="SCORM_12" if legacy else edition_name,
         manifest_file=_MANIFEST, identifier=manifest_identifier, title=title,
         description=_localized(lom, "description") or None, launch_url=launch,
-        version=root.get("version"), duration_seconds=_seconds(text(lom, "technical/duration/duration")),
+        version=root.get("version"), duration_seconds=_seconds(course_duration),
         xapi_enabled="xAPI.js" in files or "sendStatement.js" in files,
         multiple_launchable_units=launch_count > 1,
         diagnostics=_diagnostics(root, orgs, resources, set(by_id), prefix,

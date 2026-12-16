@@ -4,6 +4,8 @@ import math
 import re
 from xml.etree import ElementTree as ET
 
+from ._elements import ELEMENTS
+
 
 class _Builder(ET.TreeBuilder):
     def __init__(self, root_namespaces: set[str] | None = None) -> None:
@@ -23,8 +25,8 @@ class _Builder(ET.TreeBuilder):
         self.depth += 1
         if self.depth > 128:
             raise ET.ParseError("Too many nested elements")
-        if self.depth == 1 and local(tag) == "courseStructure":
-            self.cmi5_namespace = tag.removesuffix("courseStructure")
+        if self.depth == 1 and local(tag).lower() == "coursestructure":
+            self.cmi5_namespace = tag.removesuffix(local(tag))
         # Foreign cmi5 attributes must not shadow an AU's own id or moveOn.
         if self.cmi5_namespace is None:
             attrs = {local(key): value for key, value in attrs.items()}
@@ -37,7 +39,7 @@ class _Builder(ET.TreeBuilder):
             return tag.removeprefix(self.cmi5_namespace)
         if tag.startswith('{http://www.adlnet.org/xsd/adlseq') and local(tag) == 'objectives':
             return 'adlObjectives'
-        return tag if local(tag) in {"extension", "extensions"} else local(tag)
+        return tag if local(tag).lower() in {"extension", "extensions"} else local(tag)
 
     def end(self, tag: str) -> ET.Element:
         self.depth -= 1
@@ -72,9 +74,34 @@ def external_xml(source: str) -> ET.Element | None:
         chunks.append(source[end:offset])
 
 
+def _normalize(node: ET.Element) -> None:
+    """Bind only recognized child names and retain the final spelling group."""
+    names = ELEMENTS.get(node.tag)
+    if not names:
+        return
+    kept = []
+    last: dict[str, str | None] = {}
+    for child in reversed(node):
+        raw = child.tag
+        tag = local(raw) if node.tag == "activity" else raw
+        name = names.get(tag.lower()) if tag.isascii() else None
+        if name:
+            if node.tag != "activities" and last.setdefault(name, tag) != tag:
+                last[name] = None
+                continue
+            child.tag = raw.removesuffix(tag) + name
+            _normalize(child)
+        kept.append(child)
+    node[:] = kept[::-1]
+
+
 def xml(source: str, root_namespaces: set[str] | None = None) -> ET.Element | None:
     try:
-        return ET.fromstring(source, parser=ET.XMLParser(target=_Builder(root_namespaces)))
+        root = ET.fromstring(source, parser=ET.XMLParser(target=_Builder(root_namespaces)))
+        if root.tag.isascii():
+            root.tag = ELEMENTS[""].get(root.tag.lower(), root.tag)
+        _normalize(root)
+        return root
     except ET.ParseError:
         return None
 
