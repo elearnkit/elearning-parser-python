@@ -8,7 +8,7 @@ from urllib.parse import unquote
 from xml.etree.ElementTree import Element
 
 from ._bindings import MODELS
-from ._scorm import _seconds, completion_score, measure
+from ._scorm import _seconds, completion_score, limit_time, measure
 from ._xml import external_xml, local, number
 
 Record = dict[str, Any]
@@ -141,6 +141,8 @@ class ManifestReader:
                         value = raw.strip().lower() in ("true", "1")
                 elif field in ("int", "float", "duration"):
                     if raw:
+                        if kind == "limits" and field == "duration":
+                            raw = limit_time(raw)
                         value = {"int": int, "float": number, "duration": duration}[field](raw)
                 elif child is not None:
                     value = self.read(child, field)
