@@ -15,10 +15,17 @@ The parser uses the standard library at runtime.
 python3 -m venv .venv &&
 . .venv/bin/activate &&
 base=https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.1 &&
-curl -fsSLO "$base/elearnkit_parser-0.1.1-py3-none-any.whl" &&
+wheel=elearnkit_parser-0.1.1-py3-none-any.whl &&
+curl -fsSLO "$base/$wheel" &&
 curl -fsSLO "$base/SHA256SUMS" &&
-sha256sum --check --ignore-missing SHA256SUMS &&
-python -m pip install ./elearnkit_parser-0.1.1-py3-none-any.whl
+python -c '
+import hashlib, pathlib, sys
+wheel = pathlib.Path(sys.argv[1])
+digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+if f"{digest}  {wheel.name}" not in pathlib.Path("SHA256SUMS").read_text().splitlines():
+    sys.exit("Missing or incorrect wheel checksum")
+' "$wheel" &&
+python -m pip install "./$wheel"
 ```
 
 Alternatively, install from a checkout.
