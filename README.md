@@ -12,12 +12,12 @@ Use Python 3.11 or later. Install the tested wheel from the
 The parser uses the standard library at runtime.
 
 ```sh
-python3 -m venv .venv
-. .venv/bin/activate
-base=https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.1
-curl -fsSLO "$base/elearnkit_parser-0.1.1-py3-none-any.whl"
-curl -fsSLO "$base/SHA256SUMS"
-sha256sum --check --ignore-missing SHA256SUMS
+python3 -m venv .venv &&
+. .venv/bin/activate &&
+base=https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.1 &&
+curl -fsSLO "$base/elearnkit_parser-0.1.1-py3-none-any.whl" &&
+curl -fsSLO "$base/SHA256SUMS" &&
+sha256sum --check --ignore-missing SHA256SUMS &&
 python -m pip install ./elearnkit_parser-0.1.1-py3-none-any.whl
 ```
 
