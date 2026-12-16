@@ -17,7 +17,7 @@ This release is distributed through GitHub only. Do not run the manual PyPI
 workflow for this release.
 
 1. From a clean checkout of the reviewed main commit, run
-   `SOURCE_DATE_EPOCH=1797379200 uv build --no-sources` to produce the wheel
+   `SOURCE_DATE_EPOCH=1797379200 uv build --no-sources --build-constraints release-constraints.txt` to produce the wheel
    and source archive in `dist/`.
 2. Check the wheel SHA-256 against the pip URL above. Stop if it differs.
    Install the wheel into a fresh virtual environment, then run
