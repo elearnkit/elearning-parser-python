@@ -8,8 +8,8 @@ standard library. It never executes course content or uploads the package.
 ## Install
 
 Use Python 3.11 or later. Follow the
-[installation guide](https://github.com/elearnkit/elearning-parser-python/blob/v0.1.1/INSTALL.md)
-to install the 0.1.1 wheel from GitHub with a pinned SHA-256 checksum.
+[installation guide](https://github.com/elearnkit/elearning-parser-python/blob/v0.1.2/INSTALL.md)
+to install the 0.1.2 wheel from GitHub with a pinned SHA-256 checksum.
 The parser uses the standard library at runtime.
 
 Alternatively, install from a checkout.

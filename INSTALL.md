@@ -1,4 +1,4 @@
-# Install eLearnKit Parser 0.1.1
+# Install eLearnKit Parser 0.1.2
 
 Use Python 3.11 or later. Run these commands in a POSIX shell in a new
 project directory.
@@ -8,10 +8,10 @@ wheel even if somebody replaces the checksum file in the GitHub release.
 ```sh
 python3 -m venv .venv &&
 . .venv/bin/activate &&
-python -m pip install "https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.1/elearnkit_parser-0.1.1-py3-none-any.whl#sha256=5210b9543e2e294ee196467d5b3a3c0ce19933b2dfeea4b2abbe6e9a868cdc14"
+python -m pip install "https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.2/elearnkit_parser-0.1.2-py3-none-any.whl#sha256=13a8674856fafeaf2ff825c44356acf268547bf5000c04379d4cbd6b50a550d4"
 ```
 
-## Maintainer procedure for 0.1.1
+## Maintainer procedure for 0.1.2
 
 This release is distributed through GitHub only. Do not run the manual PyPI
 workflow for this release.
@@ -22,7 +22,7 @@ workflow for this release.
 2. Check the wheel SHA-256 against the pip URL above. Stop if it differs.
    Install the wheel into a fresh virtual environment, then run
    `python -I -m unittest discover -s tests` from the checkout.
-3. Create a GitHub release tagged `v0.1.1` at that commit. Attach
-   `elearnkit_parser-0.1.1-py3-none-any.whl`, `elearnkit_parser-0.1.1.tar.gz`
+3. Create a GitHub release tagged `v0.1.2` at that commit. Attach
+   `elearnkit_parser-0.1.2-py3-none-any.whl`, `elearnkit_parser-0.1.2.tar.gz`
    and a `SHA256SUMS` file for both archives before publishing the release.
 4. Verify the public download with the installation commands above.
