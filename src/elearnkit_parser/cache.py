@@ -37,9 +37,12 @@ class _RecordingReader(RawIOBase):
         return data
 
     def readinto(self, buffer) -> int:
-        data = self.read(len(buffer))
-        buffer[:len(data)] = data
-        return len(data)
+        with memoryview(buffer).cast("B") as view:
+            if view.readonly:
+                raise TypeError("readinto requires a writable buffer")
+            data = self.read(view.nbytes)
+            view[:len(data)] = data
+            return len(data)
 
     def close(self) -> None:
         if not self.closed:

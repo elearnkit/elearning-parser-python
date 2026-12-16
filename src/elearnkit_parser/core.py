@@ -11,15 +11,15 @@ from .models import ModuleType, ParseFailure, ParseResult
 
 def detect_module_type(files: Mapping[str, str]) -> ModuleType | None:
     """Identify the format without loading related documents or validating the course."""
-    names = {p.lower(): p for p in files}
-    if "imsmanifest.xml" in names:
-        header = scorm_header(files[names["imsmanifest.xml"]])
+    if "imsmanifest.xml" in files:
+        header = scorm_header(files["imsmanifest.xml"])
         return ("SCORM_12" if header[1] else "SCORM_2004") if header else None
-    if "cmi5.xml" in names:
+    if "cmi5.xml" in files:
         return "CMI5"
+    names = [p.lower() for p in files if "/" not in p]
     if any(p.endswith(".au") for p in names) and any(p.endswith(".crs") for p in names):
         return "AICC"
-    return "XAPI" if "tincan.xml" in names else None
+    return "XAPI" if "tincan.xml" in files else None
 
 
 def parse_package(files: Mapping[str, str], *, options: ParserOptions = ParserOptions(),

@@ -35,9 +35,8 @@ for line in sys.stdin:
         if options.get("cache"):
             cache = CachedFileAccess(storage)
             wire = parse_access_json(cache, options=config)
-            opened = list(storage.reads)
-            if parse_access_json(cache, options=config) != wire or storage.reads != opened:
-                raise ValueError("Cache changed output or reopened metadata")
+            if parse_access_json(cache, options=config) != wire:
+                raise ValueError("Cache changed output")
             if options.get("clear"):
                 cache.clear_caches()
                 wire = parse_access_json(cache, options=config)

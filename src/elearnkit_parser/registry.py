@@ -25,6 +25,10 @@ class DetectionError(ValueError):
     """No detector matched or its parser is unavailable."""
 
 
+class _InvalidManifest(DetectionError):
+    """The selected SCORM file is not UTF-8."""
+
+
 class _Package:
     """Share one listing and one bounded SCORM read across built-in operations."""
 
@@ -72,7 +76,11 @@ class _Package:
                 if len(data) > self.limit:
                     raise DetectionError("Manifest exceeds the configured limit")
         self.manifest = bytes(data)
-        kind = detect_module_type({"imsmanifest.xml": data.decode("utf-8-sig")})
+        try:
+            source = data.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise _InvalidManifest("Invalid UTF-8 SCORM manifest") from exc
+        kind = detect_module_type({"imsmanifest.xml": source})
         if kind is None:
             raise DetectionError("Unrecognized SCORM manifest")
         self.edition = kind
@@ -98,7 +106,7 @@ class ParserRegistry:
 
     @staticmethod
     def _aicc(access: FileAccess) -> str | None:
-        paths = [p.lower() for p in access.list_files("")]
+        paths = [p.lower() for p in access.list_files("") if "/" not in p]
         return "AICC" if any(p.endswith(".crs") for p in paths) and any(
             p.endswith(".au") for p in paths) else None
 
@@ -144,7 +152,11 @@ class ParserRegistry:
 
     def parse_json(self, access: FileAccess, options: ParserOptions = ParserOptions()) -> str:
         package = _Package(access, options.max_manifest_size)
-        kind = self._select(package)
+        try:
+            kind = self._select(package)
+        except _InvalidManifest:
+            # Reuse the captured bytes and the normal package-error serializer.
+            return parse_access_json(package, options=options)
         if kind not in self._parsers:
             raise DetectionError(f"No parser registered for {kind}")
         parser = self._parsers[kind]

@@ -391,3 +391,46 @@ class ProviderTest(TestCase):
             cache.clear_caches()
             pending.read()
         self.assertEqual(cache.statistics["entries"], 0)
+
+    def test_registry_names_and_invalid_utf8(self):
+        import json
+        from elearnkit_parser import DetectionError, ParserRegistry, detect_module_type
+
+        class Provider:
+            root = ""
+
+            def list_files(self, directory):
+                return list(self.entries)
+
+            def open(self, path):
+                return BytesIO(self.entries[path])
+
+        registry = ParserRegistry()
+        provider = Provider()
+        provider.entries = {"imsmanifest.xml": b"\xff"}
+        with self.assertRaises(DetectionError):
+            registry.detect(provider)
+        self.assertEqual(json.loads(registry.parse_json(provider)), {"error": "PARSE", "validation": None})
+        provider.entries = {"extras/course.au": b"", "extras/course.crs": b"", "tincan.xml": b""}
+        self.assertEqual(registry.detect(provider), "XAPI")
+        self.assertEqual(detect_module_type(dict.fromkeys(provider.entries, "")), "XAPI")
+        self.assertEqual(detect_module_type(FILES | {"IMSMANIFEST.XML": "<broken"}), "SCORM_12")
+        for name in ("IMSManifest.xml", "CMI5.XML", "TinCan.xml"):
+            self.assertIsNone(detect_module_type({name: FILES["imsmanifest.xml"]}))
+
+    def test_cache_readinto_validates_byte_view_before_reading(self):
+        from array import array
+        from elearnkit_parser import CachedFileAccess
+
+        class Provider:
+            def open(self, path):
+                return BytesIO(b"abcdefgh")
+
+        with CachedFileAccess(Provider()).open("x") as reader:
+            with self.assertRaises(TypeError):
+                reader.readinto(b"readonly")
+            with self.assertRaises(TypeError):
+                reader.readinto(memoryview(bytearray(4))[::2])
+            target = array("I", [0])
+            self.assertEqual(reader.readinto(target), target.itemsize)
+            self.assertEqual(target.tobytes(), b"abcdefgh"[:target.itemsize])
