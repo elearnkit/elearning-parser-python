@@ -42,3 +42,15 @@ class SpellingTests(unittest.TestCase):
         files = package(org("organization", "main", "Course"),
                         "<lom><technical><duration><duration>-1:00</duration></duration></technical></lom>")
         self.assertEqual(parse_package(files).error, "PARSE")
+
+        files["imsmanifest.xml"] = files["imsmanifest.xml"].replace("-1:00", "-PT1H")
+        self.assertEqual(parse_package(files).error, "PARSE")
+
+    def test_manifest_identifier_is_exact_in_2004(self):
+        files = package(org("organization", "main", "Course"))
+        files["imsmanifest.xml"] = files["imsmanifest.xml"].replace(
+            "1.2", "2004 2nd Edition").replace('"m"', '" main "')
+        self.assertNotIn("DUPLICATE_IDENTIFIER", parse_package(files).errors)
+        full = json.loads(parse_package_json(files))
+        self.assertEqual(full["metadata"]["manifest"]["identifier"], " main ")
+        self.assertEqual(full["validation"]["errors"], [])

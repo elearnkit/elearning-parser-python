@@ -237,6 +237,16 @@ def _valid_package_scores(root: Element, files: Mapping[str, str],
     return True
 
 
+def normalize_2004_ids(root: Element) -> None:
+    """Collapse whitespace for child lookups and retain the literal manifest ID."""
+    for node in root.iter():
+        if node is root:
+            continue
+        for key in ("identifier", "identifierref", "default"):
+            if key in node.attrib:
+                node.attrib[key] = node.attrib[key].strip()
+
+
 def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     namespaces: set[str] = set()
     root = xml(files[_MANIFEST], namespaces)
@@ -266,10 +276,7 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     if not manifest_identifier.strip():
         return ParseFailure("PARSE")
     if not legacy:
-        for node in root.iter():
-            for key in ("identifier", "identifierref", "default"):
-                if key in node.attrib:
-                    node.attrib[key] = node.attrib[key].strip()
+        normalize_2004_ids(root)
     prefix = "SCORM12" if legacy else "SCORM2004"
     lom = root.find("metadata/lom")
     location = posixpath.normpath(root.findtext("metadata/location") or "")
@@ -280,7 +287,7 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
             return ParseFailure("PARSE")
 
     course_duration = text(lom, "technical/duration/duration")
-    if course_duration.startswith("-") and ":" in course_duration:
+    if course_duration.startswith("-") and (":" in course_duration or course_duration.startswith(("-P", "-p"))):
         return ParseFailure("PARSE")
     if not _valid_package_scores(root, files, location, lom):
         return ParseFailure("PARSE")
