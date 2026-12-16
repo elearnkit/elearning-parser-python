@@ -36,6 +36,11 @@ _MANIFEST = "imsmanifest.xml"
 _DURATION = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?")
 
 
+def limit_time(value: str) -> str:
+    """SCORM limit conditions use only the time part of an ISO period."""
+    return re.sub(r"^P(?:\d+Y)?(?:\d+M)?(?:\d+W)?(?:\d+D)?(?=T|$)", "P", value)
+
+
 def _seconds(value: str) -> float:
     match = _DURATION.fullmatch(value)
     if not match:
@@ -57,7 +62,7 @@ def _sequencing(root: Element, sco_count: int) -> SequencingLevel:
             a = node.attrib
             if node.tag == "limitConditions":
                 if ((number(a.get("attemptLimit")) or 0) > 0 or a.get("beginTimeLimit")
-                        or a.get("endTimeLimit") or any(_seconds(v) > 0 for v in a.values())):
+                        or a.get("endTimeLimit") or any(_seconds(limit_time(v)) > 0 for v in a.values())):
                     return "FULL"
             elif node.tag == "controlMode":
                 defaults = ("choice", "choiceExit", "useCurrentAttemptObjectiveInfo",
