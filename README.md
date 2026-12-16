@@ -149,3 +149,45 @@ draft 0.6.0-draft.6. All expected results belong to the specification repository
 ## License
 
 [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for the TypeScript adaptation.
+
+## Caller-provided storage
+
+Pass a `FileAccess` provider to `parse_access` or `parse_access_json`. Provide a
+string `root`, recursive `list_files(directory)`, `file_exists(path)` and
+`open(path)` returning a fresh binary stream. All names are relative to the root.
+The parser closes the streams and propagates I/O errors. The helpers `full_path`
+and `file_exists_batch` resolve storage keys and group lookups. See the
+[recording example](scripts/storage_adapter.py).
+
+## Independent parser operations
+
+Use `detect_module_type(files)`, `parse_only_json(files)` or
+`validate_package_json(files)` with a decoded mapping. The JSON functions
+preserve full fatal error responses. Supply `options=ParserOptions(max_manifest_size=1048576)`
+to limit XML manifest bytes. For SCORM, `parse_access_json` accepts
+`options=ParserOptions(calculate_module_size=True)` to query a provider's
+optional `total_size()`. Unknown size remains -1.
+
+## Custom detectors, parsers and caching
+
+Create a `ParserRegistry` per application configuration. Higher priorities run
+first. Java's default SCORM detector has priority 100. Return `None` to decline.
+
+```python
+from elearnkit_parser import CachedFileAccess, ParserRegistry
+
+registry = ParserRegistry()
+token = registry.register_detector(
+    "Vendor", 110, lambda files: "VENDOR" if files.file_exists("vendor.json") else None
+)
+registry.register_parser("VENDOR", parse_vendor_json)
+cached = CachedFileAccess(provider)
+result = registry.parse_json(cached)
+registry.unregister_detector(token)
+registry.unregister_parser("VENDOR")
+```
+
+Here `provider` implements `FileAccess` and `parse_vendor_json(files, options)`
+returns the application's JSON string. The cache holds up to 128 entries and
+16 MiB of body data by default. Inspect `cached.statistics` and call
+`cached.clear_caches()` when the package changes.

@@ -252,11 +252,11 @@ def normalize_2004_ids(root: Element) -> None:
                 node.attrib[key] = node.attrib[key].strip()
 
 
-def parse_scorm(files: Mapping[str, str]) -> ParseResult:
+def scorm_header(source: str) -> tuple[Element, bool, str] | None:
     namespaces: set[str] = set()
-    root = xml(files[_MANIFEST], namespaces)
+    root = xml(source, namespaces)
     if root is None or root.tag != "manifest":
-        return ParseFailure("DETECTION")
+        return None
     version = text(root, "metadata/schemaversion")
     if not version:
         # Organization metadata can identify the edition without supplying course LOM.
@@ -273,7 +273,15 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     legacy = bool(re.match(r"1\.2\b", version))
     second_edition = not version and "http://www.adlnet.org/xsd/adlcp_v1p2" in namespaces
     if not legacy and not second_edition and not re.match(r"(2004|(?:CAM +)?1\.3)\b", version, re.I):
+        return None
+    return root, legacy, (versions[-1] if versions else "") or version
+
+
+def parse_scorm(files: Mapping[str, str], validate: bool = True) -> ParseResult:
+    header = scorm_header(files[_MANIFEST])
+    if header is None:
         return ParseFailure("DETECTION")
+    root, legacy, bound = header
     if not legacy and not all(_valid_threshold(n) for n in root.iter("completionThreshold")):
         return ParseFailure("PARSE")
     # Keep the authored course ID in public metadata while normalizing ID lookups.
@@ -324,7 +332,6 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
     launch_count = sco_count if legacy else sum(
         _is_sco(by_id.get(item.get("identifierref", ""))) for item in org.iter("item")
     )
-    bound = (versions[-1] if versions else "") or version
     edition = "4TH" if "4th" in bound.lower() else "3RD" if "3rd" in bound.lower() else "2ND"
     edition_name = "SCORM_2004" if bound.startswith("1.2") else f"SCORM_2004_{edition}_EDITION"
     return ModuleMetadata(
@@ -336,6 +343,6 @@ def parse_scorm(files: Mapping[str, str]) -> ParseResult:
         xapi_enabled="xAPI.js" in files or "sendStatement.js" in files,
         multiple_launchable_units=launch_count > 1,
         diagnostics=_diagnostics(root, orgs, resources, set(by_id), prefix,
-                                 bool(default) and selected is None),
+                                 bool(default) and selected is None) if validate else [],
         details=_details12(org) if legacy else _details2004(org, _sequencing(root, sco_count)),
     )

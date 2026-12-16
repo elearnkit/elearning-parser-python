@@ -11,6 +11,7 @@ from ._validation import fatal, scorm_issues, validation
 from ._wire import encode
 from ._xml import xml
 from .core import parse_package
+from .options import ParserOptions
 from .models import ModuleMetadata, ParseFailure, Scorm2004Details
 
 
@@ -279,9 +280,27 @@ def scorm(reader: ManifestReader, root: Element, summary: ModuleMetadata) -> Rec
     return dict(manifest=manifest, **sequencing(manifest, items, summary.details.sequencing_level))
 
 
-def parse_package_json(files: Mapping[str, str], *, base: str = "") -> str:
-    """Serialize the complete default parse and validation result as compact JSON."""
-    summary = parse_package(files)
+def parse_package_json(files: Mapping[str, str], *, base: str = "",
+                       options: ParserOptions = ParserOptions()) -> str:
+    """Serialize complete metadata and validation."""
+    return _render(files, base, options, "full")
+
+
+def parse_only_json(files: Mapping[str, str], *, base: str = "",
+                    options: ParserOptions = ParserOptions()) -> str:
+    """Extract metadata without running recoverable validation checks."""
+    return _render(files, base, options, "metadata")
+
+
+def validate_package_json(files: Mapping[str, str], *, base: str = "",
+                          options: ParserOptions = ParserOptions()) -> str:
+    """Return the validation object or a fatal error response."""
+    return _render(files, base, options, "validation")
+
+
+def _render(files: Mapping[str, str], base: str, options: ParserOptions, mode: str,
+            size: int | None = None) -> str:
+    summary = parse_package(files, options=options, validate=False)
     if isinstance(summary, ParseFailure):
         return encode(fatal(summary, base))
     issues = []
@@ -295,7 +314,8 @@ def parse_package_json(files: Mapping[str, str], *, base: str = "") -> str:
         reader = ManifestReader(files)
         if summary.module_type.startswith("SCORM"):
             fields = scorm(reader, root, summary)
-            issues = scorm_issues(root, summary.module_type == "SCORM_12")
+            if mode != "metadata":
+                issues = scorm_issues(root, summary.module_type == "SCORM_12")
         else:
             fields = activities(reader, root, summary)
     fields.update(
@@ -303,7 +323,11 @@ def parse_package_json(files: Mapping[str, str], *, base: str = "") -> str:
         moduleEditionType=summary.edition,
         manifestFile=summary.manifest_file,
         xapiEnabled=summary.xapi_enabled,
-        sizeOnDisk=-1,
+        sizeOnDisk=size if summary.module_type.startswith("SCORM") and size is not None else -1,
     )
+    if mode == "metadata":
+        return encode(fields)
     result = validation(issues)
+    if mode == "validation":
+        return encode(result)
     return encode(dict(metadata=fields, valid=result["valid"], validation=result))

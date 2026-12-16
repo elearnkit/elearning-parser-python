@@ -249,3 +249,188 @@ class FullResponseTest(TestCase):
         metadata = json.loads(parse_package_json(files))["metadata"]["manifest"]["metadata"]
         strings = metadata["lom"]["general"]["description"]["langStrings"]
         self.assertEqual("A & B <!-- & <?", strings[0]["value"])
+
+
+class ProviderTest(TestCase):
+    def test_custom_provider(self):
+        from elearnkit_parser import file_exists_batch, full_path, parse_access, parse_access_json, parse_package_json
+
+        class Provider:
+            root = "bucket/course"
+
+            def list_files(self, directory):
+                return [*FILES, "extra.xml"]
+
+            def file_exists(self, name):
+                return name in FILES
+
+            def open(self, name):
+                streams[name] = BytesIO(FILES[name].encode())
+                return streams[name]
+
+        provider = Provider()
+        streams = {}
+        self.assertEqual(full_path(provider, "a"), "bucket/course/a")
+        self.assertEqual(full_path(provider, "/a"), "a")
+        self.assertEqual(file_exists_batch(provider, ["info/lom.xml", "missing"]),
+                         {"info/lom.xml": True, "missing": False})
+        self.assertEqual(parse_access_json(provider), parse_package_json(FILES))
+        self.assertEqual(set(streams), {"imsmanifest.xml", "info/lom.xml"})
+        self.assertTrue(all(stream.closed for stream in streams.values()))
+        with patch("elearnkit_parser.inputs._MAX_BYTES", 1):
+            self.assertEqual(parse_access(provider), ParseFailure("PARSE"))
+        self.assertTrue(streams["imsmanifest.xml"].closed)
+
+    def test_independent_operations(self):
+        import json
+        from elearnkit_parser import (
+            ParserOptions, detect_module_type, parse_only_json, parse_package_json,
+            validate_package_json,
+        )
+
+        self.assertEqual(detect_module_type({"cmi5.xml": "<broken", "tincan.xml": ""}), "CMI5")
+        self.assertEqual(detect_module_type({"a.au": "", "a.crs": ""}), "AICC")
+        self.assertIsNone(detect_module_type({}))
+        full = json.loads(parse_package_json(FILES))
+        with patch("elearnkit_parser._full.scorm_issues", side_effect=AssertionError):
+            self.assertEqual(json.loads(parse_only_json(FILES)), full["metadata"])
+        self.assertEqual(json.loads(validate_package_json(FILES)), full["validation"])
+        size = len(FILES["imsmanifest.xml"].encode())
+        self.assertEqual(parse_package(FILES, options=ParserOptions(size)), parse_package(FILES))
+        self.assertEqual(parse_package(FILES, options=ParserOptions(size - 1)), ParseFailure("PARSE"))
+        with self.assertRaises(ValueError):
+            ParserOptions(-1)
+
+    def test_registry(self):
+        from elearnkit_parser import DetectionError, ParserOptions, ParserRegistry
+
+        class Access:
+            root = "store"
+
+            def file_exists(self, path):
+                return path == "custom"
+
+            def list_files(self, directory):
+                return ["cmi5.xml", "tincan.xml"]
+
+            def open(self, name):
+                raise AssertionError("unnecessary open")
+
+        a = Access()
+        r = ParserRegistry()
+        self.assertEqual([p.priority for p in r.plugins], [100, 90, 80, 40])
+        first = r.register_detector("first", 101, lambda a: "CUSTOM" if a.file_exists("custom") else None)
+        second = r.register_detector("second", 101, lambda _: "OTHER")
+        skip = r.register_detector("skip", 102, lambda _: None)
+        self.assertEqual(r.detect(a), "CUSTOM")
+        with self.assertRaises(DetectionError):
+            r.parse_json(a)
+        r.register_parser("CUSTOM", lambda *_: "old")
+        r.register_parser("CUSTOM", lambda a, opt: f'["{a.root}",{opt.max_manifest_size}]')
+        self.assertEqual(r.parse_json(a, ParserOptions(42)), '["store",42]')
+        self.assertTrue(r.unregister_parser("CUSTOM"))
+        self.assertFalse(r.unregister_parser("CUSTOM"))
+        self.assertTrue(r.unregister_detector(first))
+        self.assertFalse(r.unregister_detector(first))
+        self.assertEqual(r.detect(a), "OTHER")
+        r.unregister_detector(second)
+        r.unregister_detector(skip)
+        r.unregister_parser("CMI5")
+        with self.assertRaises(DetectionError):
+            r.parse_json(a)
+        r.unregister_detector(r.plugins[1])
+        self.assertEqual(r.detect(a), "XAPI")
+        self.assertEqual(ParserRegistry().detect(a), "CMI5")
+        for p in r.plugins:
+            r.unregister_detector(p)
+        with self.assertRaises(DetectionError):
+            r.detect(a)
+        r.register_detector("broken", 200, lambda a: a.open("anything"))
+        with self.assertRaisesRegex(AssertionError, "unnecessary open"):
+            r.detect(a)
+
+    def test_bounded_cache(self):
+        from elearnkit_parser import CachedFileAccess
+
+        class Access:
+            root = "store"
+            calls = 0
+
+            def file_exists(self, path):
+                return False
+
+            def list_files(self, directory):
+                return ["file"]
+
+            def open(self, name):
+                self.calls += 1
+                if self.calls == 1:
+                    raise OSError("read failed")
+                return BytesIO(b"abc")
+
+        access = Access()
+        cache = CachedFileAccess(access, 2, 3)
+        with self.assertRaises(OSError):
+            cache.open("file")
+        with cache.open("file") as stream:
+            self.assertEqual(stream.read(1), b"a")
+        for _ in range(2):
+            with cache.open("file") as stream:
+                self.assertEqual(stream.read(), b"abc")
+        self.assertEqual(access.calls, 3)
+        self.assertFalse(cache.file_exists("missing"))
+        self.assertFalse(cache.file_exists("missing"))
+        self.assertEqual(cache.statistics["hits"], 2)
+        cache.list_files("")
+        self.assertEqual(cache.statistics["bytes"], 0)
+        small = CachedFileAccess(access, 2, 2)
+        with small.open("file") as stream:
+            self.assertEqual(stream.read(), b"abc")
+        self.assertEqual(small.statistics["entries"], 0)
+        with cache.open("file") as pending:
+            cache.clear_caches()
+            pending.read()
+        self.assertEqual(cache.statistics["entries"], 0)
+
+    def test_registry_names_and_invalid_utf8(self):
+        import json
+        from elearnkit_parser import DetectionError, ParserRegistry, detect_module_type
+
+        class Provider:
+            root = ""
+
+            def list_files(self, directory):
+                return list(self.entries)
+
+            def open(self, path):
+                return BytesIO(self.entries[path])
+
+        registry = ParserRegistry()
+        provider = Provider()
+        provider.entries = {"imsmanifest.xml": b"\xff"}
+        with self.assertRaises(DetectionError):
+            registry.detect(provider)
+        self.assertEqual(json.loads(registry.parse_json(provider)), {"error": "PARSE", "validation": None})
+        provider.entries = {"extras/course.au": b"", "extras/course.crs": b"", "tincan.xml": b""}
+        self.assertEqual(registry.detect(provider), "XAPI")
+        self.assertEqual(detect_module_type(dict.fromkeys(provider.entries, "")), "XAPI")
+        self.assertEqual(detect_module_type(FILES | {"IMSMANIFEST.XML": "<broken"}), "SCORM_12")
+        for name in ("IMSManifest.xml", "CMI5.XML", "TinCan.xml"):
+            self.assertIsNone(detect_module_type({name: FILES["imsmanifest.xml"]}))
+
+    def test_cache_readinto_validates_byte_view_before_reading(self):
+        from array import array
+        from elearnkit_parser import CachedFileAccess
+
+        class Provider:
+            def open(self, path):
+                return BytesIO(b"abcdefgh")
+
+        with CachedFileAccess(Provider()).open("x") as reader:
+            with self.assertRaises(TypeError):
+                reader.readinto(b"readonly")
+            with self.assertRaises(TypeError):
+                reader.readinto(memoryview(bytearray(4))[::2])
+            target = array("I", [0])
+            self.assertEqual(reader.readinto(target), target.itemsize)
+            self.assertEqual(target.tobytes(), b"abcdefgh"[:target.itemsize])
