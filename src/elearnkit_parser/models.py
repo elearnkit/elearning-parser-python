@@ -142,6 +142,7 @@ class ModuleMetadata(_Result):
     xapi_enabled: bool = False
 
 
+#: Summary result. Check for ParseFailure before reading module metadata.
 ParseResult: TypeAlias = ModuleMetadata | ParseFailure
 
 
