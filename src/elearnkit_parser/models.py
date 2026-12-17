@@ -3,12 +3,15 @@
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, TypeAlias
 
+#: Format identifier returned by package detection.
 ModuleType: TypeAlias = Literal["SCORM_12", "SCORM_2004", "AICC", "CMI5", "XAPI"]
+#: Level of SCORM 2004 sequencing found in the manifest.
 SequencingLevel: TypeAlias = Literal["NONE", "MINIMAL", "MULTI", "FULL"]
 
 
 @dataclass(slots=True)
 class Diagnostic:
+    """One validation finding with its severity and package-relative source."""
     code: str
     severity: Literal["ERROR", "WARNING"]
     location: str
@@ -16,6 +19,7 @@ class Diagnostic:
 
 @dataclass(slots=True)
 class Scorm12Details:
+    """SCORM 1.2 mastery scores, prerequisites and time limits by item."""
     mastery_scores: dict[str, float] = field(default_factory=dict)
     prerequisites: dict[str, str] = field(default_factory=dict)
     time_limit_actions: dict[str, str] = field(default_factory=dict)
@@ -23,6 +27,7 @@ class Scorm12Details:
 
 @dataclass(slots=True)
 class CompletionThreshold:
+    """SCORM 2004 progress settings used to determine completion."""
     completed_by_measure: bool
     min_progress_measure: float
     progress_weight: float
@@ -30,6 +35,7 @@ class CompletionThreshold:
 
 @dataclass(slots=True)
 class Scorm2004Details:
+    """SCORM 2004 completion, sequencing and navigation settings."""
     sequencing_level: SequencingLevel
     completion_thresholds: dict[str, CompletionThreshold] = field(default_factory=dict)
     primary_objectives: dict[str, str] = field(default_factory=dict)
@@ -39,6 +45,7 @@ class Scorm2004Details:
 
 @dataclass(slots=True)
 class AiccPrerequisite:
+    """Prerequisite expression and optional units for an AICC course unit."""
     unit_id: str
     postfix: list[str]
     optional: list[str]
@@ -46,12 +53,14 @@ class AiccPrerequisite:
 
 @dataclass(slots=True)
 class AiccDetails:
+    """Course unit identifiers and AICC prerequisites."""
     unit_ids: list[str]
     prerequisites: list[AiccPrerequisite]
 
 
 @dataclass(slots=True)
 class Cmi5Details:
+    """cmi5 assignable units, move-on rules and context templates."""
     unit_ids: list[str]
     course_context_template: dict[str, object] | None
     move_on: dict[str, str] = field(default_factory=dict)
@@ -61,6 +70,7 @@ class Cmi5Details:
 
 @dataclass(slots=True)
 class TinCanDetails:
+    """xAPI activity identifiers, localized names and launch targets."""
     activity_ids: list[str]
     activity_type: str
     localized_names: dict[str, str]

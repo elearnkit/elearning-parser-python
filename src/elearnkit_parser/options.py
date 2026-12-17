@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ParserOptions:
+    """Limit manifest bytes with max_manifest_size and request size with calculate_module_size."""
     max_manifest_size: int | None = None
     calculate_module_size: bool = False
 
