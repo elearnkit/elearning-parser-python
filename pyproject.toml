@@ -5,7 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "elearnkit-parser"
 version = "0.1.2"
-description = "Read SCORM, AICC, cmi5 and Tin Can course packages in Python"
+description = "Parse and validate SCORM 1.2, SCORM 2004, AICC, cmi5 and xAPI (Tin Can) course packages"
+keywords = ["elearning", "scorm", "aicc", "cmi5", "xapi"]
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -14,6 +15,8 @@ authors = [{name = "eLearnKit contributors"}]
 dependencies = []
 
 [project.urls]
+Homepage = "https://elearnkit.dev"
+Issues = "https://github.com/elearnkit/elearning-parser-python/issues"
 Repository = "https://github.com/elearnkit/elearning-parser-python"
 Specification = "https://github.com/elearnkit/elearning-parser-spec"
 

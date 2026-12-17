@@ -16,6 +16,7 @@ _BUILTINS = ("SCORM_12", "SCORM_2004", "CMI5", "AICC", "XAPI")
 
 @dataclass(frozen=True)
 class DetectorPlugin:
+    """Registration handle for one format detector."""
     name: str
     priority: int
     detect: Detector
@@ -112,9 +113,11 @@ class ParserRegistry:
 
     @property
     def plugins(self) -> tuple[DetectorPlugin, ...]:
+        """List detectors in execution order, highest priority first."""
         return tuple(self._plugins)
 
     def register_detector(self, name: str, priority: int, detect: Detector) -> DetectorPlugin:
+        """Register a detector and return its handle for later removal."""
         if not callable(detect):
             raise TypeError("Expected a detector")
         plugin = DetectorPlugin(name, priority, detect)
@@ -123,6 +126,7 @@ class ParserRegistry:
         return plugin
 
     def unregister_detector(self, plugin: DetectorPlugin) -> bool:
+        """Remove a detector by handle and report whether it was registered."""
         for index, item in enumerate(self._plugins):
             if item is plugin:
                 del self._plugins[index]
@@ -130,11 +134,13 @@ class ParserRegistry:
         return False
 
     def register_parser(self, kind: str, parser: Parser) -> None:
+        """Set or replace the parser for a detected format."""
         if not kind or not callable(parser):
             raise ValueError("Expected a module type and parser")
         self._parsers[kind] = parser
 
     def unregister_parser(self, kind: str) -> bool:
+        """Remove the parser for a format and report whether it was registered."""
         if kind not in self._parsers:
             return False
         del self._parsers[kind]
@@ -148,9 +154,11 @@ class ParserRegistry:
         raise DetectionError("No detector matched the package")
 
     def detect(self, access: FileAccess, options: ParserOptions = ParserOptions()) -> str:
+        """Return the first matching format or fail if no detector matches."""
         return self._select(_Package(access, options.max_manifest_size))
 
     def parse_json(self, access: FileAccess, options: ParserOptions = ParserOptions()) -> str:
+        """Detect the format and invoke its registered JSON parser."""
         package = _Package(access, options.max_manifest_size)
         try:
             kind = self._select(package)

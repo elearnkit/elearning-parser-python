@@ -68,10 +68,12 @@ class CachedFileAccess:
 
     @property
     def root(self) -> str:
+        """Storage prefix used to resolve package-relative paths."""
         return self._source.root
 
     @property
     def statistics(self) -> dict[str, int]:
+        """Snapshot of cache hits, misses, entry count and cached file body bytes."""
         return dict(hits=self._hits, misses=self._misses, entries=len(self._cache),
                     bytes=self._bytes)
 
@@ -96,6 +98,7 @@ class CachedFileAccess:
                 self._bytes -= len(old)
 
     def file_exists(self, path: str) -> bool:
+        """Check whether a package-relative file exists."""
         key = ("exists", path)
         found = self._lookup(key)
         if found is None:
@@ -104,6 +107,7 @@ class CachedFileAccess:
         return bool(found)
 
     def list_files(self, directory: str) -> tuple[str, ...]:
+        """List files recursively. An empty directory selects the whole package."""
         key = ("list", directory)
         names = self._lookup(key)
         if names is None:
@@ -112,6 +116,7 @@ class CachedFileAccess:
         return cast(tuple[str, ...], names)
 
     def open(self, path: str) -> BinaryIO:
+        """Open a fresh reader at the start of a package file."""
         key = ("body", path)
         data = self._lookup(key)
         if isinstance(data, bytes):
@@ -125,9 +130,11 @@ class CachedFileAccess:
         return cast(BinaryIO, _RecordingReader(self._source.open(path), self._budget, save))
 
     def total_size(self) -> int | None:
+        """Return the package size in bytes when available."""
         return getattr(self._source, "total_size", lambda: None)()
 
     def clear_caches(self) -> None:
+        """Discard cached data and forward the request to the provider."""
         self._epoch += 1
         self._cache.clear()
         self._bytes = 0

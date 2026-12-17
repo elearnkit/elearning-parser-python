@@ -4,6 +4,12 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ParserOptions:
+    """Configure a single parse.
+
+    max_manifest_size limits SCORM, cmi5 and xAPI manifest bytes.
+    calculate_module_size requests the provider's byte count for SCORM metadata
+    when using file access. Decoded files have no storage size.
+    """
     max_manifest_size: int | None = None
     calculate_module_size: bool = False
 

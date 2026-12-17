@@ -23,14 +23,25 @@ class FileAccess(Protocol):
     """Caller-owned package with root-relative POSIX file names and fresh binary streams."""
 
     @property
-    def root(self) -> str: ...
-    def list_files(self, directory: str) -> Iterable[str]: ...
-    def file_exists(self, path: str) -> bool: ...
-    def open(self, path: str) -> BinaryIO: ...
+    def root(self) -> str:
+        """Storage prefix used to resolve package-relative paths."""
+        ...
+
+    def list_files(self, directory: str) -> Iterable[str]:
+        """List files recursively. An empty directory selects the whole package."""
+        ...
+
+    def file_exists(self, path: str) -> bool:
+        """Check whether a package-relative file exists."""
+        ...
+
+    def open(self, path: str) -> BinaryIO:
+        """Open a fresh reader at the start of a package file."""
+        ...
 
 
 def full_path(access: FileAccess, path: str) -> str:
-    """Resolve a storage key using Java FileAccess root semantics."""
+    """Prefix a relative key with the provider root. A leading slash is stripped and bypasses the root."""
     if path.startswith("/"):
         return path[1:]
     return f"{access.root}/{path}" if access.root else path
