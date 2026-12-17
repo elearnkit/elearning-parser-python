@@ -41,7 +41,7 @@ class FileAccess(Protocol):
 
 
 def full_path(access: FileAccess, path: str) -> str:
-    """Resolve a storage key relative to the provider root."""
+    """Prefix a relative key with the provider root. A leading slash is stripped and bypasses the root."""
     if path.startswith("/"):
         return path[1:]
     return f"{access.root}/{path}" if access.root else path

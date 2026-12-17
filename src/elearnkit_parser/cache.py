@@ -73,7 +73,7 @@ class CachedFileAccess:
 
     @property
     def statistics(self) -> dict[str, int]:
-        """Snapshot of cache hits, misses, entry count and stored bytes."""
+        """Snapshot of cache hits, misses, entry count and cached file body bytes."""
         return dict(hits=self._hits, misses=self._misses, entries=len(self._cache),
                     bytes=self._bytes)
 

@@ -19,7 +19,7 @@ class Diagnostic:
 
 @dataclass(slots=True)
 class Scorm12Details:
-    """SCORM 1.2 mastery scores, prerequisites and time limits by item."""
+    """SCORM 1.2 mastery scores, prerequisites and time-limit actions by item."""
     mastery_scores: dict[str, float] = field(default_factory=dict)
     prerequisites: dict[str, str] = field(default_factory=dict)
     time_limit_actions: dict[str, str] = field(default_factory=dict)
