@@ -101,10 +101,12 @@ class _Result:
 
     @property
     def errors(self) -> list[str]:
+        """Error codes in the order the diagnostics were recorded."""
         return [d.code for d in self.diagnostics if d.severity == "ERROR"]
 
     @property
     def warnings(self) -> list[str]:
+        """Warning codes in the order the diagnostics were recorded."""
         return [d.code for d in self.diagnostics if d.severity == "WARNING"]
 
     def to_dict(self) -> dict[str, Any]:

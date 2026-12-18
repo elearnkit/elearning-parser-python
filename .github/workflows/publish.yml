@@ -1,5 +1,13 @@
 name: Publish Python
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      destination:
+        description: Select a version tag and choose the release destination
+        type: choice
+        required: true
+        default: github-draft
+        options: [github-draft, pypi]
 permissions: {}
 concurrency: pypi-release
 jobs:
@@ -36,8 +44,51 @@ jobs:
           name: distributions
           path: dist/
           if-no-files-found: error
-  publish:
+  attest:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: distributions
+          path: dist/
+      - name: Check the wheel and source distribution
+        run: |
+          test -s dist/*.whl
+          test -s dist/*.tar.gz
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+  github-draft:
+    if: inputs.destination == 'github-draft'
+    needs: attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: distributions
+          path: dist/
+      - name: Stage the attested distributions for review
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -- *.whl *.tar.gz > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft --generate-notes ./*.whl ./*.tar.gz SHA256SUMS
+  publish:
+    if: inputs.destination == 'pypi'
+    needs: attest
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi
