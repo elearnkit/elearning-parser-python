@@ -7,10 +7,17 @@ standard library. It never executes course content or uploads the package.
 
 ## Install
 
-Use Python 3.11 or later. Follow the
-[installation guide](https://github.com/elearnkit/elearning-parser-python/blob/v0.2.0/INSTALL.md)
-to install the 0.2.0 wheel from GitHub and verify its build provenance.
-The parser uses the standard library at runtime.
+Install [elearnkit-parser from PyPI](https://pypi.org/project/elearnkit-parser/) with Python 3.11 or later.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install elearnkit-parser
+```
+
+Import the package as `elearnkit_parser`. The
+[installation guide](https://github.com/elearnkit/elearning-parser-python/blob/v0.2.1/INSTALL.md)
+also covers pinned installs and GitHub build provenance.
 
 Alternatively, install from a checkout.
 
@@ -120,8 +127,9 @@ wire = record.encode("utf-8")
 ```
 
 Use `parse_package_json`, `parse_bytes_json` or `parse_zip_json` for decoded
-entries, bytes or ZIP streams. These functions return the complete Java-compatible
-record with nested metadata and validation. Fatal outcomes include an error
+entries, bytes or ZIP streams. These functions return the complete JSON
+record defined by the [shared specification](https://github.com/elearnkit/elearning-parser-spec),
+including nested metadata and validation. Fatal outcomes include an error
 category and any available validation. Retain the original string for exact
 comparisons because a JSON round trip can change decimal scale and key order.
 The typed summary still supplies convenience fields such as title and launch URL.
@@ -171,7 +179,7 @@ optional `total_size()`. Unknown size remains -1.
 ## Custom detectors, parsers and caching
 
 Create a `ParserRegistry` per application configuration. Higher priorities run
-first. Java's default SCORM detector has priority 100. Return `None` to decline.
+first. The default SCORM detector has priority 100. Return `None` to decline.
 
 ```python
 from elearnkit_parser import CachedFileAccess, ParserRegistry

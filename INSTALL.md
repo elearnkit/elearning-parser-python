@@ -1,7 +1,19 @@
-# Install eLearnKit Parser 0.2.0
+# Install eLearnKit Parser 0.2.1
 
-This release is distributed through GitHub only. Use Python 3.11 or later
-and GitHub CLI 2.68.0 or later. Authenticate with GitHub.com using
+## Install from PyPI
+
+Use Python 3.11 or later. In a POSIX shell, create a virtual environment and
+install [version 0.2.1](https://pypi.org/project/elearnkit-parser/0.2.1/).
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install elearnkit-parser==0.2.1
+.venv/bin/python -c 'import elearnkit_parser'
+```
+
+## Verify and install a GitHub release
+
+Use GitHub CLI 2.68.0 or later. Authenticate with GitHub.com using
 `gh auth login` or configure `GH_TOKEN` before downloading the wheel.
 
 Run the following commands in a POSIX shell in a new directory. They verify
@@ -10,9 +22,9 @@ in a virtual environment.
 
 ```sh
 repo=elearnkit/elearning-parser-python
-wheel=elearnkit_parser-0.2.0-py3-none-any.whl
-gh release download v0.2.0 --repo "$repo" --pattern "$wheel" &&
-gh attestation verify "$wheel" --repo "$repo" --source-ref refs/tags/v0.2.0 &&
+wheel=elearnkit_parser-0.2.1-py3-none-any.whl
+gh release download v0.2.1 --repo "$repo" --pattern "$wheel" &&
+gh attestation verify "$wheel" --repo "$repo" --source-ref refs/tags/v0.2.1 &&
 python3 -m venv .venv &&
 .venv/bin/python -m pip install --no-index "$wheel"
 ```
@@ -24,9 +36,11 @@ retains its original wheel hash.
 
 ## Maintainer procedure
 
-Select the reviewed `v0.2.0` tag in **Publish Python** and keep the
-`github-draft` destination. This builds and tests the wheel, creates build
-provenance for both archives and stages a draft release with `SHA256SUMS`.
-Verify both archives against their attestations and the manifest before
-publishing the draft. Record the final wheel digest in the release notes
-and website installation guide. Test the commands above after publication.
+Run **Publish Python** on the reviewed `v0.2.1` tag with the
+`github-draft` destination. Verify the wheel and source archive against
+their attestations and the draft's `SHA256SUMS` before publishing the draft.
+
+Run the workflow on the same tag with the `pypi` destination. It rebuilds
+both distributions and publishes them using Trusted Publishing. Verify
+the PyPI hashes against that run's artifacts. Each build can produce
+different archive hashes. Test both installation paths after publication.
