@@ -1,9 +1,12 @@
 # Install eLearnKit Parser 0.2.0
 
-Use Python 3.11 or later and GitHub CLI 2.68.0 or later. Run these commands in
-a POSIX shell in a new directory. This release is distributed through GitHub
-only. The commands below verify the wheel’s build
-provenance against the release tag before installing it in a virtual environment.
+This release is distributed through GitHub only. Use Python 3.11 or later
+and GitHub CLI 2.68.0 or later. Authenticate with GitHub.com using
+`gh auth login` or configure `GH_TOKEN` before downloading the wheel.
+
+Run the following commands in a POSIX shell in a new directory. They verify
+the wheel's build provenance against the release tag before installing it
+in a virtual environment.
 
 ```sh
 repo=elearnkit/elearning-parser-python
