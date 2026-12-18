@@ -1,45 +1,46 @@
-# Install eLearnKit Parser 0.1.2
+# Install eLearnKit Parser 0.2.1
 
-Use Python 3.11 or later. Run these commands in a POSIX shell in a new
-project directory.
-The pip URL includes the expected SHA-256 digest, so pip rejects a different
-wheel even if somebody replaces the checksum file in the GitHub release.
+## Install from PyPI
+
+Use Python 3.11 or later. In a POSIX shell, create a virtual environment and
+install [version 0.2.1](https://pypi.org/project/elearnkit-parser/0.2.1/).
 
 ```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install elearnkit-parser==0.2.1
+.venv/bin/python -c 'import elearnkit_parser'
+```
+
+## Verify and install a GitHub release
+
+Use GitHub CLI 2.68.0 or later. Authenticate with GitHub.com using
+`gh auth login` or configure `GH_TOKEN` before downloading the wheel.
+
+Run the following commands in a POSIX shell in a new directory. They verify
+the wheel's build provenance against the release tag before installing it
+in a virtual environment.
+
+```sh
+repo=elearnkit/elearning-parser-python
+wheel=elearnkit_parser-0.2.1-py3-none-any.whl
+gh release download v0.2.1 --repo "$repo" --pattern "$wheel" &&
+gh attestation verify "$wheel" --repo "$repo" --source-ref refs/tags/v0.2.1 &&
 python3 -m venv .venv &&
-. .venv/bin/activate &&
-python -m pip install "https://github.com/elearnkit/elearning-parser-python/releases/download/v0.1.2/elearnkit_parser-0.1.2-py3-none-any.whl#sha256=13a8674856fafeaf2ff825c44356acf268547bf5000c04379d4cbd6b50a550d4"
+.venv/bin/python -m pip install --no-index "$wheel"
 ```
 
-## Maintainer procedure for 0.1.2
+For a checksum-pinned installation, download the wheel and use the SHA-256
+digest from a trusted copy of the release manifest. Pin that digest in your
+requirements file. The guide for [0.1.2](https://github.com/elearnkit/elearning-parser-python/blob/v0.1.2/INSTALL.md)
+retains its original wheel hash.
 
-This release is distributed through GitHub only. Do not run the manual PyPI
-workflow for this release.
+## Maintainer procedure
 
-1. From a clean checkout of the reviewed main commit, run
-   `SOURCE_DATE_EPOCH=1797379200 uv build --no-sources --build-constraints release-constraints.txt` to produce the wheel
-   and source archive in `dist/`.
-2. Check the wheel SHA-256 against the pip URL above. Stop if it differs.
-   Install the wheel into a fresh virtual environment, then run
-   `python -I -m unittest discover -s tests` from the checkout.
-3. Create a GitHub release tagged `v0.1.2` at that commit. Attach
-   `elearnkit_parser-0.1.2-py3-none-any.whl`, `elearnkit_parser-0.1.2.tar.gz`
-   and a `SHA256SUMS` file for both archives before publishing the release.
-4. Verify the public download with the installation commands above.
+Run **Publish Python** on the reviewed `v0.2.1` tag with the
+`github-draft` destination. Verify the wheel and source archive against
+their attestations and the draft's `SHA256SUMS` before publishing the draft.
 
-## Future releases with provenance
-
-For a new version, select its reviewed `vX.Y.Z` tag in **Publish Python**.
-The default `github-draft` destination builds and tests the wheel, creates GitHub
-build provenance for the wheel and source archive, and stages them with
-`SHA256SUMS` in a draft release. Review the files and update the pinned
-installation instructions before publishing the draft. The separate `pypi`
-destination requires explicit selection and the PyPI environment.
-
-After downloading an archive from a release built by this workflow, use
-GitHub CLI to verify it before installation. Replace the sample version with
-the downloaded version.
-
-```sh
-gh attestation verify elearnkit_parser-X.Y.Z-py3-none-any.whl --repo elearnkit/elearning-parser-python
-```
+Run the workflow on the same tag with the `pypi` destination. It rebuilds
+both distributions and publishes them using Trusted Publishing. Verify
+the PyPI hashes against that run's artifacts. Each build can produce
+different archive hashes. Test both installation paths after publication.
