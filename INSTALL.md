@@ -26,3 +26,20 @@ workflow for this release.
    `elearnkit_parser-0.1.2-py3-none-any.whl`, `elearnkit_parser-0.1.2.tar.gz`
    and a `SHA256SUMS` file for both archives before publishing the release.
 4. Verify the public download with the installation commands above.
+
+## Future releases with provenance
+
+For a new version, select its reviewed `vX.Y.Z` tag in **Publish Python**.
+The default `github-draft` destination builds and tests the wheel, creates GitHub
+build provenance for the wheel and source archive, and stages them with
+`SHA256SUMS` in a draft release. Review the files and update the pinned
+installation instructions before publishing the draft. The separate `pypi`
+destination requires explicit selection and the PyPI environment.
+
+After downloading an archive from a release built by this workflow, use
+GitHub CLI to verify it before installation. Replace the sample version with
+the downloaded version.
+
+```sh
+gh attestation verify elearnkit_parser-X.Y.Z-py3-none-any.whl --repo elearnkit/elearning-parser-python
+```
