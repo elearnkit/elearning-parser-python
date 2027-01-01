@@ -135,6 +135,23 @@ comparisons because a JSON round trip can change decimal scale and key order.
 The typed summary still supplies convenience fields such as title and launch URL.
 Directory errors can include the absolute package path in a validation message.
 
+For SCORM 2004 fourth edition, the full manifest adds nullable authored
+attributes and effective values. Use `effectiveWriteSharedData` on each map,
+`effectiveConditionCombination` on each condition group and
+`authoredAttemptAbsoluteDurationLimit` on limit conditions. A null authored
+value means omission. Missing keys indicate unavailable evidence. The original
+fields retain legacy defaults and numeric seconds. Strict draft 8 consumers
+can use the parser specification's `runner/draft8.py` filter.
+
+Draft 10 adds nullable authored strings for the original threshold text,
+decimal controls and objective map targets. The nullable boolean
+`authoredCompletedByMeasure` distinguishes false from omission. Use
+`authoredTargetObjectiveID` for exact identity. Only IMS maps supply
+satisfaction and normalized measure. Only ADL maps supply completion, progress
+and score fields. Keep local and referenced groups separate, including empty
+objects. See the parser specification's `specification/contract.md` for the
+field map and `runner/draft9.py` for the previous wire shape.
+
 ## Verification
 
 Run these commands from the repository root. The native tests use the standard

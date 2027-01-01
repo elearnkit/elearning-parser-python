@@ -144,7 +144,7 @@ def _valid_threshold(node: Element) -> bool:
         return False
 
 
-def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
+def _details2004(org: Element, level: SequencingLevel, fourth: bool) -> Scorm2004Details:
     details = Scorm2004Details(level)
     for item in org.iter("item"):
         if not (key := item.get("identifier")):
@@ -153,9 +153,10 @@ def _details2004(org: Element, level: SequencingLevel) -> Scorm2004Details:
             node = thresholds[-1]
             weight = number(node.get("progressWeight"))
             body = text(node)
-            minimum = measure(node.get("minProgressMeasure", body or "1"))
             simple = bool(body) and not {"completedByMeasure", "minProgressMeasure",
                                          "progressWeight"}.intersection(node.attrib)
+            fallback = body if simple or not fourth else None
+            minimum = measure(node.get("minProgressMeasure", fallback or "1"))
             details.completion_thresholds[key] = CompletionThreshold(
                 completed_by_measure=_boolean(node, "completedByMeasure", simple),
                 min_progress_measure=float(minimum),
@@ -344,5 +345,7 @@ def parse_scorm(files: Mapping[str, str], validate: bool = True) -> ParseResult:
         multiple_launchable_units=launch_count > 1,
         diagnostics=_diagnostics(root, orgs, resources, set(by_id), prefix,
                                  bool(default) and selected is None) if validate else [],
-        details=_details12(org) if legacy else _details2004(org, _sequencing(root, sco_count)),
+        details=_details12(org) if legacy else _details2004(
+            org, _sequencing(root, sco_count), edition_name == "SCORM_2004_4TH_EDITION"
+        ),
     )
