@@ -105,7 +105,7 @@ def hash_order(values: list[str | None]) -> list[str | None]:
     return sorted(unique, key=bucket)
 
 
-def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
+def sequencing(manifest: Record, items: list[Record], level: str, fourth: bool = False) -> Record:
     indicators = set()
     locations = manifest.get("xsi:schemaLocation", "").lower()
     for key in ("imsss", "adlseq", "adlnav"):
@@ -147,6 +147,7 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
             if key:
                 thresholds[key] = {
                     k: v if isinstance(v, bool) else Decimal(v) for k, v in threshold.items()
+                    if not k.startswith("authored")
                 }
         if nav := (item["presentation"] or {}).get("navigationInterface"):
             if nav["hideLMSUI"]:
@@ -162,8 +163,9 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
         inherited = definitions.get(seq.get("idRef"), {})
         if mode := seq.get("controlMode"):
             controls[key] = mode
-        delivery[key] = seq.get("deliveryControls") or inherited.get("deliveryControls") or default
-        if delivery[key] != default:
+        declared = seq.get("deliveryControls") or inherited.get("deliveryControls")
+        delivery[key] = declared or default
+        if delivery[key] != default or (fourth and declared is not None):
             overrides.append(key)
     for seq in sequences:
         for key, suffix in [
@@ -181,7 +183,8 @@ def sequencing(manifest: Record, items: list[Record], level: str) -> Record:
         ]:
             if seq[key]:
                 indicators.add("SEQUENCING_" + suffix)
-        if any((seq["limitConditions"] or {}).values()):
+        limits = seq["limitConditions"] or {}
+        if any(v for k, v in limits.items() if not k.startswith("authored")):
             indicators.add("SEQUENCING_LIMIT_CONDITIONS")
         if any(v and v != "never" for v in (seq["randomizationControls"] or {}).values()):
             indicators.add("SEQUENCING_RANDOMIZATION")
@@ -277,7 +280,10 @@ def scorm(reader: ManifestReader, root: Element, summary: ModuleMetadata) -> Rec
             },
         )
     assert isinstance(summary.details, Scorm2004Details)
-    return dict(manifest=manifest, **sequencing(manifest, items, summary.details.sequencing_level))
+    return dict(
+        manifest=manifest,
+        **sequencing(manifest, items, summary.details.sequencing_level, reader.fourth),
+    )
 
 
 def parse_package_json(files: Mapping[str, str], *, base: str = "",
@@ -311,7 +317,7 @@ def _render(files: Mapping[str, str], base: str, options: ParserOptions, mode: s
     else:
         root = xml(files[summary.manifest_file])
         assert root is not None
-        reader = ManifestReader(files)
+        reader = ManifestReader(files, fourth=summary.edition == "SCORM_2004_4TH_EDITION")
         if summary.module_type.startswith("SCORM"):
             fields = scorm(reader, root, summary)
             if mode != "metadata":

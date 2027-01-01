@@ -1,6 +1,7 @@
 """Read the complete XML manifest using the shared field definitions."""
 
 import math
+import re
 from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -29,7 +30,7 @@ def duration(raw: str) -> Decimal | float | None:
     return Decimal(str(seconds)).quantize(Decimal("0.000000001")) if seconds else 0.0
 
 
-def threshold(node: Element) -> Record:
+def threshold(node: Element, fourth: bool) -> Record:
     a = node.attrib
     text = (node.text or "").strip()
     simple = bool(text) and not {
@@ -37,9 +38,21 @@ def threshold(node: Element) -> Record:
         "progressWeight",
         "completedByMeasure",
     }.intersection(a)
-    minimum = a.get("minProgressMeasure", text) or "1"
+    minimum = a.get("minProgressMeasure", text if simple or not fourth else "1") or "1"
+    result: Record = {}
+    if fourth:
+        result.update(
+            authoredText=node.text if text else None,
+            authoredCompletedByMeasure=(
+                a["completedByMeasure"].strip().lower() in ("true", "1")
+                if "completedByMeasure" in a else None
+            ),
+            authoredMinProgressMeasure=a.get("minProgressMeasure"),
+            authoredProgressWeight=a.get("progressWeight"),
+        )
     return dict(
-        completedByMeasure=a.get("completedByMeasure", str(simple)).lower() in ("true", "1"),
+        **result,
+        completedByMeasure=a.get("completedByMeasure", str(simple)).strip().lower() in ("true", "1"),
         minProgressMeasure=str(measure(minimum)),
         progressWeight=str(Decimal(a.get("progressWeight", "1")).copy_abs()),
     )
@@ -56,14 +69,15 @@ def context(node: Element) -> Record:
 
 
 class ManifestReader:
-    def __init__(self, files: Mapping[str, str]) -> None:
+    def __init__(self, files: Mapping[str, str], *, fourth: bool = False) -> None:
+        self.fourth = fourth
         self.files = files
 
     def read(self, node: Element | None, kind: str) -> Any:
         if node is None:
             return None
         if kind == "threshold":
-            return threshold(node)
+            return threshold(node, self.fourth)
         if kind == "context":
             return context(node)
         if kind in ("langStrings", "descriptions"):
@@ -108,6 +122,10 @@ class ManifestReader:
         for child in node:
             children.setdefault(child.tag.lower(), []).append(child)
         for key, (name, field, default) in MODELS[kind].items():
+            if field.startswith("fourth:"):
+                if not self.fourth:
+                    continue
+                field = field.removeprefix("fourth:")
             if kind in ("educational", "rights") and key == "descriptions":
                 field = "descriptions"
             name = name.lower()
@@ -158,9 +176,17 @@ class ManifestReader:
                         else None
                     )
                 elif key == "minimumPercent":
-                    value = str(Decimal(value).normalize()) if number(value) is not None else None
+                    if number(value) is not None:
+                        percent = Decimal(value)
+                        value = str(percent.copy_abs() if percent.is_zero() else percent)
+                    else:
+                        value = None
                 elif key == "targetObjectiveID":
-                    value = " ".join(unquote(value).split())
+                    decoded = (
+                        re.sub(r"(?i)%(?:20|09|0a|0d)", " ", value)
+                        if self.fourth else unquote(value)
+                    )
+                    value = " ".join(decoded.split())
                 elif key == "objectiveID" or (
                     kind.endswith("2004") and key in ("identifier", "identifierref", "default")
                 ):

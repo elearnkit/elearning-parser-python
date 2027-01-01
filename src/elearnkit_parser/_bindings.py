@@ -101,6 +101,10 @@ MODELS = {
     "mapList": ["map", "*map", None],
   },
   "map": {
+    "authoredReadSharedData": ["readSharedData", "fourth:bool", None],
+    "effectiveReadSharedData": ["readSharedData", "fourth:bool", True],
+    "authoredWriteSharedData": ["writeSharedData", "fourth:bool", None],
+    "effectiveWriteSharedData": ["writeSharedData", "fourth:bool", True],
     "targetID": ["targetID", "text", None],
     "readSharedData": ["readSharedData", "bool", True],
     "writeSharedData": ["writeSharedData", "bool", False],
@@ -143,6 +147,10 @@ MODELS = {
     "objectiveSetByContent": ["objectiveSetByContent", "bool", False],
   },
   "limits": {
+    "authoredActivityAbsoluteDurationLimit": ["activityAbsoluteDurationLimit", "fourth:text", None],
+    "authoredActivityExperiencedDurationLimit": ["activityExperiencedDurationLimit", "fourth:text", None],
+    "authoredAttemptAbsoluteDurationLimit": ["attemptAbsoluteDurationLimit", "fourth:text", None],
+    "authoredAttemptExperiencedDurationLimit": ["attemptExperiencedDurationLimit", "fourth:text", None],
     "activityAbsoluteDurationLimit": ["activityAbsoluteDurationLimit", "duration", None],
     "activityExperiencedDurationLimit": ["activityExperiencedDurationLimit", "duration", None],
     "attemptAbsoluteDurationLimit": ["attemptAbsoluteDurationLimit", "duration", None],
@@ -156,12 +164,14 @@ MODELS = {
     "objectiveList": ["objective", "*objective", None],
   },
   "objective": {
+    "authoredMinNormalizedMeasure": ["minNormalizedMeasure", "fourth:text", None],
     "objectiveID": ["objectiveID", "text", None],
     "satisfiedByMeasure": ["satisfiedByMeasure", "bool", False],
     "minNormalizedMeasure": ["minNormalizedMeasure", "float", None],
     "mapInfo": ["mapInfo", "*mapping", None],
   },
   "mapping": {
+    "authoredTargetObjectiveID": ["targetObjectiveID", "fourth:text", None],
     "targetObjectiveID": ["targetObjectiveID", "text", None],
     "readCompletionStatus": ["readCompletionStatus", "bool", True],
     "readNormalizedMeasure": ["readNormalizedMeasure", "bool", True],
@@ -178,6 +188,7 @@ MODELS = {
     "mapInfoList": ["mapInfo", "*adlMap", None],
   },
   "adlMap": {
+    "authoredTargetObjectiveID": ["targetObjectiveID", "fourth:text", None],
     "targetObjectiveID": ["targetObjectiveID", "text", None],
     "readCompletionStatus": ["readCompletionStatus", "bool", True],
     "readRawScore": ["readRawScore", "bool", True],
@@ -201,12 +212,14 @@ MODELS = {
     "preventActivation": ["preventActivation", "bool", False],
   },
   "rollupRules": {
+    "authoredObjectiveMeasureWeight": ["objectiveMeasureWeight", "fourth:text", None],
     "objectiveMeasureWeight": ["objectiveMeasureWeight", "float", 1.0],
     "rollupObjectiveSatisfied": ["rollupObjectiveSatisfied", "bool", True],
     "rollupProgressCompletion": ["rollupProgressCompletion", "bool", True],
     "rollupRuleList": ["rollupRule", "*rollup", None],
   },
   "rollup": {
+    "authoredMinimumPercent": ["minimumPercent", "fourth:text", None],
     "childActivitySet": ["childActivitySet", "text", "all"],
     "minimumCount": ["minimumCount", "int", 0],
     "minimumPercent": ["minimumPercent", "text", "0"],
@@ -214,6 +227,8 @@ MODELS = {
     "rollupConditions": ["rollupConditions", "rollupConditions", None],
   },
   "rollupConditions": {
+    "authoredConditionCombination": ["conditionCombination", "fourth:text", None],
+    "effectiveConditionCombination": ["conditionCombination", "fourth:text", "any"],
     "conditionCombination": ["conditionCombination", "text", "any"],
     "rollupConditionList": ["rollupCondition", "*rollupCondition", None],
   },
@@ -241,10 +256,13 @@ MODELS = {
     "ruleConditions": ["ruleConditions", "conditions", None],
   },
   "conditions": {
+    "authoredConditionCombination": ["conditionCombination", "fourth:text", None],
+    "effectiveConditionCombination": ["conditionCombination", "fourth:text", "all"],
     "conditionCombination": ["conditionCombination", "text", "any"],
     "ruleConditionList": ["ruleCondition", "*condition", None],
   },
   "condition": {
+    "authoredMeasureThreshold": ["measureThreshold", "fourth:text", None],
     "condition": ["condition", "text", None],
     "measureThreshold": ["measureThreshold", "text", None],
     "operator": ["operator", "text", "noOp"],
