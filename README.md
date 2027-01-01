@@ -156,12 +156,12 @@ field map and `runner/draft9.py` for the previous wire shape.
 
 Run these commands from the repository root. The native tests use the standard
 library. The shared runner needs its own dependencies from the
-[pinned parser specification](https://github.com/elearnkit/elearning-parser-spec/tree/18a0cb26541ab2b2a072f55dd43adff56cfa0acd).
+[pinned parser specification](https://github.com/elearnkit/elearning-parser-spec/tree/ae75010a365763229aa5057aa0e670d1ee75cb2a).
 
 ```sh
 PYTHONPATH=src python3 -W error -m unittest discover -s tests
 git clone https://github.com/elearnkit/elearning-parser-spec.git ../elearning-parser-spec
-git -C ../elearning-parser-spec checkout --detach 18a0cb26541ab2b2a072f55dd43adff56cfa0acd
+git -C ../elearning-parser-spec checkout --detach ae75010a365763229aa5057aa0e670d1ee75cb2a
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r ../elearning-parser-spec/requirements.txt
@@ -169,7 +169,7 @@ python -m pip install -r ../elearning-parser-spec/requirements.txt
 ```
 
 The shared runner checks 381 packages in both directory and ZIP form against
-draft 0.6.0-draft.6. All expected results belong to the specification repository.
+draft 0.6.0-draft.11. All expected results belong to the specification repository.
 
 ## License
 

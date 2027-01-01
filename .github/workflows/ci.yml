@@ -52,6 +52,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
-      - uses: elearnkit/elearning-parser-spec@18a0cb26541ab2b2a072f55dd43adff56cfa0acd # v0.6.0-draft.6
+      - uses: elearnkit/elearning-parser-spec@ae75010a365763229aa5057aa0e670d1ee75cb2a # v0.6.0-draft.11
         with:
           implementation: Python
