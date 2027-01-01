@@ -147,9 +147,11 @@ Draft 10 adds nullable authored strings for the original threshold text,
 decimal controls and objective map targets. The nullable boolean
 `authoredCompletedByMeasure` distinguishes false from omission. Use
 `authoredTargetObjectiveID` for exact identity. Only IMS maps supply
-satisfaction and normalized measure. Only ADL maps supply completion, progress
-and score fields. Keep local and referenced groups separate, including empty
-objects. See the parser specification's `specification/contract.md` for the
+satisfaction and normalized measure. Use only ADL maps for completion, progress
+and scores. On IMS maps, ignore the legacy `readCompletionStatus` (default
+`true`) and `writeCompletionStatus` (default `false`) fields. Keep local and
+referenced groups separate, including empty objects. See the parser
+specification's `specification/contract.md` for the
 field map and `runner/draft9.py` for the previous wire shape.
 
 ## Verification

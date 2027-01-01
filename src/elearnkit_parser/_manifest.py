@@ -178,8 +178,6 @@ class ManifestReader:
                 elif key == "minimumPercent":
                     if number(value) is not None:
                         percent = Decimal(value)
-                        if not self.fourth:
-                            percent = percent.normalize()
                         value = str(percent.copy_abs() if percent.is_zero() else percent)
                     else:
                         value = None

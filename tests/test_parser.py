@@ -27,6 +27,21 @@ AICC = {
 
 
 class PackageTest(unittest.TestCase):
+    def test_older_rollup_rules_preserve_percent_scale(self):
+        item = ITEM.replace(
+            "/>",
+            '><sequencing><rollupRules><rollupRule minimumPercent="-0.000"/>'
+            '</rollupRules></sequencing></item>',
+        )
+        for edition in ("2nd", "3rd"):
+            with self.subTest(edition=edition):
+                xml = manifest(item, RESOURCE, f"2004 {edition} Edition")
+                full = json.loads(parse_package_json({"imsmanifest.xml": xml}))
+                org = full["metadata"]["manifest"]["organizations"]["organizationList"][0]
+                rules = org["items"][0]["sequencing"]["rollupRules"]["rollupRuleList"]
+                self.assertEqual("0.000", rules[0]["minimumPercent"])
+                self.assertNotIn("authoredMinimumPercent", rules[0])
+
     def test_unknown_and_unidentified_ims(self):
         for files in ({}, {"index.html": ""}, {"city.crs": ""}, {"imsmanifest.xml": "<manifest>"}):
             with self.subTest(files=files):
